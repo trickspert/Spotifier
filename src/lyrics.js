@@ -265,8 +265,11 @@ export class LyricsView {
       this.wIdx = -1;
       this.lastWp = -1;
       this.words = i >= 0 ? [...this.nodes[i].querySelectorAll('.w')] : [];
-      this.words.forEach((w) => w.classList.remove('sung', 'now'));
-      if (!this.wordSync) this.words.forEach((w) => w.classList.add('now'));
+      this.words.forEach((w) => {
+        w.classList.remove('sung', 'now');
+        w.style.removeProperty('--f');
+      });
+      if (!this.wordSync) this.words.forEach((w) => w.classList.add('now', 'whole'));
       this.nodes.forEach((n, k) => {
         n.classList.toggle('active', k === i);
         n.classList.toggle('past', k < i);
@@ -288,24 +291,34 @@ export class LyricsView {
         this.lastP = p;
         this.nodes[i].style.setProperty('--p', p.toFixed(3));
       }
-      // word-by-word highlight
+      // smooth sweep: the color flows through each word in time with the song, so the
+      // highlight moves like one continuous line with a soft glowing edge (no word-to-word jumps)
       const wt = this.timing[i];
       if (this.wordSync && wt?.length && this.words?.length) {
         let w = this.wIdx;
         while (w + 1 < wt.length && wt[w + 1].s <= pos) w++;
         if (w !== this.wIdx) {
           for (let k = Math.max(0, this.wIdx); k < w; k++) {
-            this.words[k]?.classList.remove('now');
-            this.words[k]?.classList.add('sung');
+            const el = this.words[k];
+            if (!el) continue;
+            el.style.setProperty('--f', '1');
+            el.classList.remove('now');
+            el.classList.add('sung'); // leaves a glow that slowly fades: the trail
           }
-          const cur = this.words[w];
-          if (cur) {
-            // brighten over the word's own length (soft, never a hard flash)
-            const dur = Math.round(Math.min(650, Math.max(180, wt[w].e - wt[w].s)));
-            cur.style.transitionDuration = `${dur}ms, 1400ms`;
-            cur.classList.add('now');
-          }
+          this.words[w]?.classList.add('now');
           this.wIdx = w;
+          this.lastWp = -1;
+        }
+        const cur = this.words[w];
+        if (cur && w >= 0) {
+          // run each word right up to the next one so the sweep never stalls between words
+          const ws = wt[w].s;
+          const we = Math.max(ws + 120, Math.min(wt[w + 1]?.s ?? wt[w].e, wt[w].e + 400));
+          const f = Math.min(1, Math.max(0, (pos - ws) / (we - ws)));
+          if (Math.abs(f - this.lastWp) > 0.008 || f === 1) {
+            this.lastWp = f;
+            cur.style.setProperty('--f', f.toFixed(3));
+          }
         }
       }
     }

@@ -509,20 +509,31 @@ svg { display: block; }
 .lyric.active .dots i:nth-child(2) { animation-delay: 0.15s; }
 .lyric.active .dots i:nth-child(3) { animation-delay: 0.3s; }
 
-/* words: fade up softly as they're sung and leave a gentle glow behind,
-   so a word that's a little early or late still looks in place */
+/* words: a smooth sweep. Each word fills with color from left to right in time with the song
+   (--f goes 0 to 1), with a soft feathered edge, so the highlight glides along the line like
+   one continuous stroke. Sung words keep a glow that slowly fades behind it: the trail. */
+@property --f { syntax: '<number>'; inherits: true; initial-value: 0; }
 .w { display: inline-block; }
 .lyric.active .w {
-  color: color-mix(in srgb, var(--text) 38%, transparent);
-  transition-property: color, text-shadow; transition-duration: 450ms, 1400ms; transition-timing-function: ease-out, ease-out;
+  --hi: color-mix(in srgb, var(--lc) 22%, var(--text));
+  --lo: color-mix(in srgb, var(--text) 36%, transparent);
+  color: transparent;
+  background: linear-gradient(90deg, var(--hi) calc(var(--f) * (100% + 1.4em) - 1.4em), var(--lo) calc(var(--f) * (100% + 1.4em)));
+  -webkit-background-clip: text; background-clip: text;
+  /* the glowing edge grows with the fill */
+  text-shadow: 0 0 18px color-mix(in srgb, var(--lc) calc(var(--f) * 55%), transparent);
+  padding-inline: 0.06em; margin-inline: -0.06em;
 }
-.lyric.active .w.now, .lyric.active .w.sung {
-  color: color-mix(in srgb, var(--lc) 20%, var(--text));
-  text-shadow: 0 0 16px color-mix(in srgb, var(--lc) 50%, transparent), 0 0 4px rgb(255 255 255 / 0.22);
+.lyric.active .w.whole { transition: --f 0.55s ease-out; --f: 1; }
+.lyric.active .w.sung { animation: lyric-trail 2.4s ease-out forwards; }
+@keyframes lyric-trail {
+  from { text-shadow: 0 0 20px color-mix(in srgb, var(--lc) 60%, transparent), 0 0 4px rgb(255 255 255 / 0.25); }
+  to { text-shadow: 0 0 14px color-mix(in srgb, var(--lc) 28%, transparent); }
 }
-[data-mode='light'] .lyric.active .w.now, [data-mode='light'] .lyric.active .w.sung { text-shadow: 0 0 14px color-mix(in srgb, var(--lc) 45%, transparent); }
-.lyric.past .w { color: inherit; text-shadow: none; transition: color 0.8s ease, text-shadow 1.4s ease; }
-[data-lyrics='glow'] .lyric.active .w.sung, [data-lyrics='glow'] .lyric.active .w.now { text-shadow: 0 0 22px color-mix(in srgb, var(--lc) 70%, transparent), 0 0 4px rgb(255 255 255 / 0.3); }
+[data-mode='light'] .lyric.active .w { --lo: color-mix(in srgb, var(--text) 30%, transparent); text-shadow: none; }
+[data-mode='light'] .lyric.active .w.sung { animation: none; }
+[data-lyrics='glow'] .lyric.active .w { text-shadow: 0 0 24px color-mix(in srgb, var(--lc) calc(var(--f) * 75%), transparent); }
+.lyric:not(.active) .w { background: none; color: inherit; text-shadow: none; transition: color 0.8s ease; }
 [data-lyrics='karaoke'] .lyric { font-size: calc(21px * var(--lyric-size)); }
 
 /* One clear liquid-glass bubble glides from line to line and stretches to fit (see lyrics.js) */
