@@ -4,7 +4,7 @@ import '@fontsource/fredoka/700.css';
 import '@fontsource/dm-serif-display/400.css';
 import '@fontsource/dm-serif-display/400-italic.css';
 import { icons, $, $$, esc, fmt, toast, greeting, clamp, eqBars } from './util.js';
-import { loadSettings, saveSettings, applyTheme, extractPalette, artBrightness, PRESETS, DEFAULTS, supportsRefraction } from './theme.js';
+import { loadSettings, saveSettings, applyTheme, extractPalette, artBrightness, PRESETS, DEFAULTS, supportsRefraction, TEMPLATES, templateLook, pickLook, loadTemplates, saveTemplates, exportTemplate, importTemplate } from './theme.js';
 import { initFX, paintMelt } from './fx.js';
 import { initLens } from './lens.js';
 import { DemoPlayer, SpotifyPlayer } from './player.js';
@@ -1002,7 +1002,24 @@ function renderSettings() {
   const toggle = (key, label) =>
     `<label class="toggle"><span>${label}</span><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''} /><i></i></label>`;
   const color = (key, label) => `<label class="swatch" style="--sw:${s[key]}"><input type="color" data-set="${key}" value="${s[key]}" /><span>${label}</span></label>`;
+  const tplCard = (look, label, attrs, del = '') =>
+    `<div class="tpl"><button class="preset tpl-btn" ${attrs} style="--p1:${look.c1};--p2:${look.c2};--p3:${look.c3};--pa:${look.bgA};--pb:${look.bgB}">
+      <span class="preset-orb"></span><span>${esc(label)}</span></button>${del}</div>`;
+  const mine = loadTemplates();
   $('#settings-body').innerHTML = `
+    <section><h3>Templates</h3>
+      <p class="fine">One tap changes the whole look. Tweak anything below, then save it as your own.</p>
+      <div class="presets tpls">${Object.entries(TEMPLATES)
+        .map(([k, t]) => tplCard(templateLook(t), t.label, `data-template="${k}" title="${esc(t.desc)}"`))
+        .join('')}${mine
+        .map((t, i) => tplCard({ ...templateLook({ look: {} }), ...t.look }, t.name, `data-my-template="${i}"`, `<button class="tpl-del" data-del-template="${i}" aria-label="Delete ${esc(t.name)}">×</button>`))
+        .join('')}</div>
+      <div class="tpl-actions">
+        <button class="pill" data-act="template-save">Save look</button>
+        <button class="pill" data-act="template-export">Share</button>
+        <button class="pill" data-act="template-import">Import</button>
+      </div>
+    </section>
     <section><h3>Theme</h3>
       <div class="presets">${Object.entries(PRESETS)
         .map(
@@ -1043,6 +1060,21 @@ function renderSettings() {
       <p class="fine">Full-screen lyrics</p>
       ${seg('immersiveStyle', [['classic', 'Classic'], ['vivid', 'Vivid glow']])}
       ${slider('lyricSize', 'Lyric size', 0.8, 1.5, 0.05, (v) => `${Math.round(v * 100)}%`)}
+    </section>
+    <section><h3>Layout</h3>
+      <p class="fine">Song lists</p>
+      ${seg('songCols', [['auto', 'Auto'], ['1', '1 row'], ['2', '2'], ['3', '3'], ['4', '4']])}
+      <p class="fine">Spacing</p>
+      ${seg('density', [['compact', 'Compact'], ['normal', 'Normal'], ['roomy', 'Roomy']])}
+      <p class="fine">Card size</p>
+      ${seg('cardSize', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}
+      <p class="fine">Font</p>
+      ${seg('font', [['default', 'Default'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Mono']])}
+      ${toggle('rowArt', 'Album art in song lists')}
+    </section>
+    <section><h3>Custom CSS</h3>
+      <p class="fine">For full control, like Spicetify: anything you write here is applied on top of the app (and saved in your templates).</p>
+      <textarea class="css-box" data-css spellcheck="false" placeholder=".title { letter-spacing: 0.02em; }\n.mini { border-radius: 12px; }">${esc(s.customCss || '')}</textarea>
     </section>
     <button class="pill wide" data-act="reset-look">Reset the look</button>`;
 }
@@ -1181,7 +1213,13 @@ function refreshMixPanel() {
   $('#mix-desc').textContent = MIX_PRESETS[preset].desc;
   $('#mix-len-row').classList.toggle('off', preset === 'auto');
 }
+let cssTimer = 0;
 document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-css]')) {
+    clearTimeout(cssTimer);
+    cssTimer = setTimeout(() => updateSetting('customCss', e.target.value.slice(0, 20000)), 300);
+    return;
+  }
   if (e.target.matches?.('[data-mix-len]')) {
     updateSetting('mixLength', Number(e.target.value));
     $('#mix-len').textContent = `${e.target.value}s`;
@@ -1404,6 +1442,49 @@ const actions = {
   'close-player': closePlayer,
   'lyrics-timing': lyricTimingMenu,
   sleep: sleepMenu,
+  'template-save': () =>
+    showModal(`<div class="modal-card lg">
+      <h2 class="title">Save this look</h2>
+      <label class="field"><span>Name</span><input id="tpl-name" maxlength="40" placeholder="My look" autocomplete="off" /></label>
+      <div class="modal-actions"><button class="pill-white" data-act="template-save-ok">Save</button><button class="pill" data-act="close-modal">Cancel</button></div>
+    </div>`),
+  'template-save-ok': () => {
+    const name = $('#tpl-name')?.value.trim() || `My look ${loadTemplates().length + 1}`;
+    saveTemplates([...loadTemplates(), { name, look: pickLook(S.settings) }]);
+    closeModal();
+    renderSettings();
+    toast(`Saved “${name}”`, 'ok');
+  },
+  'template-export': () => {
+    const code = exportTemplate('Shared look', S.settings);
+    showModal(`<div class="modal-card lg">
+      <h2 class="title">Share this look</h2>
+      <p class="muted">Send this code to anyone with Spotifier. They paste it in Customize → Templates → Import.</p>
+      <textarea class="css-box code" readonly>${esc(code)}</textarea>
+      <div class="modal-actions"><button class="pill-white" data-copy="${esc(code)}">Copy code</button><button class="pill" data-act="close-modal">Done</button></div>
+    </div>`);
+  },
+  'template-import': () =>
+    showModal(`<div class="modal-card lg">
+      <h2 class="title">Import a look</h2>
+      <p class="muted">Paste a template code (it starts with SPTF1:).</p>
+      <textarea class="css-box code" id="tpl-code" spellcheck="false" placeholder="SPTF1:…"></textarea>
+      <div class="modal-actions"><button class="pill-white" data-act="template-import-ok">Import and apply</button><button class="pill" data-act="close-modal">Cancel</button></div>
+    </div>`),
+  'template-import-ok': () => {
+    try {
+      const t = importTemplate($('#tpl-code')?.value || '');
+      saveTemplates([...loadTemplates(), t]);
+      S.settings = { ...S.settings, ...pickLook(DEFAULTS), ...t.look };
+      theme();
+      saveSettings(S.settings);
+      closeModal();
+      renderSettings();
+      toast(`Imported “${t.name}”`, 'ok');
+    } catch (e) {
+      toast(e.message?.includes('look') ? e.message : 'That doesn’t look like a template code.', 'error');
+    }
+  },
   'mix-mode': mixMenu,
   immersive: toggleImmersive,
   'immersive-from-menu': () => {
@@ -1585,7 +1666,7 @@ const actions = {
     location.reload();
   },
   'reset-look': () => {
-    S.settings = { ...DEFAULTS };
+    S.settings = { ...S.settings, ...pickLook(DEFAULTS) };
     theme();
     saveSettings(S.settings);
     renderSettings();
@@ -1677,6 +1758,23 @@ document.addEventListener('click', (e) => {
     theme();
     saveSettings(S.settings);
     return renderSettings();
+  }
+  if ((el = t.closest('[data-del-template]'))) {
+    const list = loadTemplates();
+    const [gone] = list.splice(Number(el.dataset.delTemplate), 1);
+    saveTemplates(list);
+    renderSettings();
+    return toast(`Deleted “${gone?.name || 'template'}”`);
+  }
+  if ((el = t.closest('[data-template], [data-my-template]'))) {
+    const t0 = el.dataset.template ? TEMPLATES[el.dataset.template] : null;
+    const look = t0 ? templateLook(t0) : { ...pickLook(DEFAULTS), ...loadTemplates()[Number(el.dataset.myTemplate)]?.look };
+    S.settings = { ...S.settings, ...look };
+    theme();
+    saveSettings(S.settings);
+    renderSettings();
+    if (route().name === 'settings') renderSettingsPage();
+    return toast(`${t0 ? t0.label : 'Your look'} applied`);
   }
   if ((el = t.closest('[data-mix-preset]'))) {
     updateSetting('mixPreset', el.dataset.mixPreset);

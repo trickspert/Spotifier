@@ -1211,3 +1211,66 @@ button.set-row:active, label.set-row:active { background: var(--hover); }
 .lyric-bg { display: block; margin-top: 0.3em; font-size: 0.64em; font-weight: 600; letter-spacing: -0.005em; opacity: 0.85; }
 .lyric:not(.active) .lyric-bg { opacity: 0.7; }
 .lyric-bg .w { --lo: color-mix(in srgb, var(--text) 26%, transparent) !important; }
+
+/* ---------- Liked Songs header: theme-tinted glass instead of a dark smudge ---------- */
+.coll-img.liked-art {
+  color: #ff4d5e;
+  background:
+    radial-gradient(70% 60% at 30% 25%, color-mix(in srgb, var(--c1) 45%, transparent), transparent 70%),
+    radial-gradient(60% 60% at 75% 70%, color-mix(in srgb, var(--c3) 35%, transparent), transparent 70%),
+    rgb(var(--fill-rgb) / 0.05);
+  box-shadow: none;
+}
+.coll-img.liked-art svg { filter: drop-shadow(0 12px 30px rgba(255, 60, 80, 0.45)); }
+
+/* ---------- Templates ---------- */
+.tpls { grid-template-columns: repeat(3, 1fr); }
+.tpl { position: relative; }
+.tpl-btn { width: 100%; }
+.tpl-del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.tpl-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tpl-actions .pill { flex: 1; min-width: 0; padding-inline: 12px; }
+.css-box { width: 100%; min-height: 140px; margin-top: 8px; padding: 12px 14px; border: 0; border-radius: 16px; resize: vertical;
+  background: rgb(var(--fill-rgb) / 0.07); color: var(--text); font: 13px/1.5 ui-monospace, 'SF Mono', Consolas, monospace;
+  box-shadow: inset 0 0 0 1px var(--hair); }
+.css-box.code { min-height: 90px; word-break: break-all; }
+.sheet .seg button { min-width: 0; }
+
+/* ---------- Layout: song list columns ---------- */
+[data-cols='1'] .list.rows { display: block; }
+@media (min-width: 1000px) {
+  [data-cols='1'] .list.rows .row { background: none; border-radius: 12px; }
+  [data-cols='1'] .list.rows .row:hover { background: var(--hover); }
+  [data-cols='2'] .list.rows { display: grid; grid-template-columns: repeat(2, 1fr); }
+  [data-cols='3'] .list.rows { display: grid; grid-template-columns: repeat(3, 1fr); }
+  [data-cols='4'] .list.rows { display: grid; grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 999px) {
+  :is([data-cols='2'], [data-cols='3'], [data-cols='4']) .list.rows { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  :is([data-cols='2'], [data-cols='3'], [data-cols='4']) .list.rows .row-dur { display: none; }
+}
+/* spacing */
+[data-density='compact'] .row { padding: 5px 8px; gap: 10px; }
+[data-density='compact'] .row img { width: 38px; height: 38px; border-radius: 8px; }
+[data-density='compact'] .list.rows { gap: 4px; }
+[data-density='roomy'] .row { padding: 14px 12px; gap: 16px; }
+[data-density='roomy'] .row img { width: 58px; height: 58px; border-radius: 13px; }
+[data-density='roomy'] .list.rows { gap: 12px; }
+[data-no-row-art] .list.rows .row > img { display: none; }
+/* card size */
+[data-cards='s'] .hero-card { width: min(52vw, 210px); }
+[data-cards='l'] .hero-card { width: min(84vw, 360px); }
+[data-cards='s'] :is(.sq, .sq img) { width: 130px; }
+[data-cards='s'] .sq img { height: 130px; }
+[data-cards='l'] :is(.sq, .sq img) { width: 210px; }
+[data-cards='l'] .sq img { height: 210px; }
+@media (min-width: 1000px) {
+  [data-cards='s'] :is(.hero-row, .square-row) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  [data-cards='l'] :is(.hero-row, .square-row) { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  [data-cards] .hero-card, [data-cards] :is(.sq, .sq img) { width: auto; }
+  [data-cards] .sq img { width: 100%; height: auto; }
+}
+/* font */
+[data-font='rounded'] { --font: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Varela Round', system-ui, sans-serif; }
+[data-font='serif'] { --font: 'New York', 'Iowan Old Style', Georgia, 'Times New Roman', serif; }
+[data-font='mono'] { --font: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, monospace; }

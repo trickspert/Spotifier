@@ -51,7 +51,92 @@ export const DEFAULTS = {
   localAi: false, // Mix maker: on-device AI (Qwen 3) understands requests
   lyricColors: 'album', // lyric highlight colors: 'album' (from the cover) or 'theme'
   lyricSize: 1.4,
+  // ---- layout (Customize → Layout) ----
+  songCols: 'auto', // song lists: 'auto' | '1' | '2' | '3' | '4' columns
+  density: 'normal', // 'compact' | 'normal' | 'roomy'
+  cardSize: 'm', // 's' | 'm' | 'l'
+  font: 'default', // 'default' | 'rounded' | 'serif' | 'mono'
+  rowArt: true, // album art in song lists
+  customCss: '', // your own CSS, applied on top of everything
 };
+
+/** Settings that make up "the look": what a template saves and applies. */
+export const LOOK_KEYS = [
+  'preset', 'mode', 'c1', 'c2', 'c3', 'bgA', 'bgB', 'reactive', 'backdrop', 'cover', 'blur', 'refraction', 'glass', 'radius',
+  'tilt', 'bubbles', 'bubbleCount', 'motion', 'light', 'lightStrength', 'titleStyle', 'lyricsStyle', 'lyricAlign', 'immersiveStyle',
+  'highlight', 'lyricColors', 'lyricSize', 'songCols', 'density', 'cardSize', 'font', 'rowArt', 'customCss',
+];
+export const pickLook = (s) => Object.fromEntries(LOOK_KEYS.filter((k) => k in s).map((k) => [k, s[k]]));
+
+/** Built-in templates: each one changes the whole look, not just the colors. */
+export const TEMPLATES = {
+  liquid: { label: 'Liquid Glass', desc: 'The default: clear refracting glass', look: {} },
+  minimal: {
+    label: 'Minimal', desc: 'Quiet greys, frosted, no motion',
+    look: { preset: 'custom', mode: 'dark', c1: '#e4e4e7', c2: '#a1a1aa', c3: '#d4d4d8', bgA: '#18181b', bgB: '#09090b', reactive: 'background', backdrop: 'aurora', cover: 'frame', refraction: 0, blur: 22, glass: 0.55, radius: 14, motion: 0.35, light: false, tilt: false, titleStyle: 'clean', density: 'compact', songCols: '1', cardSize: 's' },
+  },
+  apple: {
+    label: 'Music', desc: 'Black, red accents, framed covers',
+    look: { preset: 'custom', mode: 'dark', c1: '#fa2d48', c2: '#ff6b81', c3: '#ffffff', bgA: '#1c1c1e', bgB: '#000000', reactive: 'background', backdrop: 'art', cover: 'frame', refraction: 18, blur: 28, glass: 0.45, radius: 12, motion: 0.8, titleStyle: 'clean', lyricsStyle: 'karaoke', highlight: 'apple', lyricAlign: 'left', songCols: '1', density: 'normal' },
+  },
+  ember: {
+    label: 'Ember', desc: 'Graphite and red, like the icon',
+    look: { preset: 'custom', mode: 'dark', c1: '#ff4d5e', c2: '#ff8a5c', c3: '#e5e5e5', bgA: '#24181a', bgB: '#0a0708', reactive: 'background', backdrop: 'art', refraction: 45, blur: 4, glass: 0.28, radius: 24 },
+  },
+  neon: {
+    label: 'Neon', desc: 'Loud colors, bubbles, chrome titles',
+    look: { preset: 'custom', mode: 'dark', c1: '#00f0ff', c2: '#ff00e5', c3: '#7cff00', bgA: '#140028', bgB: '#05000d', reactive: 'off', backdrop: 'aurora', refraction: 75, blur: 0, glass: 0.1, radius: 36, bubbles: true, motion: 1.4, titleStyle: 'chrome', lyricsStyle: 'glow', highlight: 'sweep', immersiveStyle: 'vivid', cardSize: 'l' },
+  },
+  paper: {
+    label: 'Paper', desc: 'Light, serif, calm',
+    look: { preset: 'custom', mode: 'light', c1: '#2b59ff', c2: '#ff5c5c', c3: '#16a34a', bgA: '#fbfaf7', bgB: '#e9e7e1', reactive: 'off', backdrop: 'aurora', cover: 'frame', refraction: 8, blur: 18, glass: 0.7, radius: 18, motion: 0.6, titleStyle: 'serif', font: 'serif', bubbles: false },
+  },
+  green: {
+    label: 'Green Room', desc: 'Black and green, flat and fast',
+    look: { preset: 'custom', mode: 'dark', c1: '#1ed760', c2: '#1db954', c3: '#ffffff', bgA: '#181818', bgB: '#000000', reactive: 'off', backdrop: 'aurora', cover: 'frame', refraction: 0, blur: 0, glass: 0.85, radius: 8, motion: 0.5, light: false, tilt: false, songCols: '1', density: 'compact' },
+  },
+};
+
+/** The full look a template produces (starting from the defaults). */
+export const templateLook = (t) => ({ ...pickLook(DEFAULTS), ...t.look });
+
+// ---- your own templates (saved on this device) ----
+const TKEY = 'spotifier.templates';
+export function loadTemplates() {
+  try {
+    return JSON.parse(localStorage.getItem(TKEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+export function saveTemplates(list) {
+  try {
+    localStorage.setItem(TKEY, JSON.stringify(list));
+  } catch {
+    /* private mode */
+  }
+}
+
+/** A template as a short code you can copy and share (like a Spicetify theme). */
+export function exportTemplate(name, look) {
+  const json = JSON.stringify({ n: name, l: pickLook(look) });
+  return 'SPTF1:' + btoa(String.fromCharCode(...new TextEncoder().encode(json)));
+}
+export function importTemplate(code) {
+  const raw = String(code).trim().replace(/^SPTF1:/, '');
+  const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), (c) => c.charCodeAt(0))));
+  const look = {};
+  for (const k of LOOK_KEYS) {
+    const v = data.l?.[k];
+    if (v === undefined) continue;
+    const want = typeof DEFAULTS[k];
+    if (typeof v !== want) continue; // only values of the right kind
+    if (want === 'string' && k !== 'customCss' && v.length > 40) continue;
+    look[k] = k === 'customCss' ? v.slice(0, 20000) : v;
+  }
+  if (!Object.keys(look).length) throw new Error('That code has no look settings in it.');
+  return { name: String(data.n || 'Imported').slice(0, 40), look };
+}
 
 const KEY = 'spotifier.settings';
 
@@ -115,6 +200,18 @@ export function applyTheme(s, palette) {
   root.dataset.mode = s.mode;
   root.dataset.title = s.titleStyle;
   root.dataset.lyrics = s.lyricsStyle;
+  root.dataset.cols = s.songCols || 'auto';
+  root.dataset.density = s.density || 'normal';
+  root.dataset.cards = s.cardSize || 'm';
+  root.dataset.font = s.font || 'default';
+  root.toggleAttribute('data-no-row-art', s.rowArt === false);
+  let css = document.getElementById('user-css');
+  if (!css) {
+    css = document.createElement('style');
+    css.id = 'user-css';
+    document.head.append(css);
+  }
+  if (css.textContent !== (s.customCss || '')) css.textContent = s.customCss || '';
   root.dataset.hl = s.highlight || 'apple';
   root.dataset.align = s.lyricAlign;
   root.dataset.imm = s.immersiveStyle || 'classic';
