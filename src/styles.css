@@ -1206,3 +1206,8 @@ button.set-row:active, label.set-row:active { background: var(--hover); }
 .mixing .mini-art { animation: mix-pulse 1.4s ease-in-out infinite; }
 .mixing .mix-btn { color: var(--l1, var(--c1)) !important; }
 @keyframes mix-pulse { 50% { scale: 0.94; filter: brightness(1.15); } }
+
+/* background vocals: smaller, under the main line, lit at their own time */
+.lyric-bg { display: block; margin-top: 0.3em; font-size: 0.64em; font-weight: 600; letter-spacing: -0.005em; opacity: 0.85; }
+.lyric:not(.active) .lyric-bg { opacity: 0.7; }
+.lyric-bg .w { --lo: color-mix(in srgb, var(--text) 26%, transparent) !important; }

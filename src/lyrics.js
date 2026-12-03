@@ -56,30 +56,86 @@ export function estimateBeat(lines) {
 
 const syllables = (w) => Math.max(1, (w.toLowerCase().match(/[aeiouyàâäéèêëîïôöùûüœæ]+/g) || []).length);
 
-/** Start/end time (ms) of every word in a line: exact if the lyrics have it, otherwise estimated. */
-function timeWords(line, next, beat) {
-  const end = next ?? line.t + 4000;
-  if (line.words) {
-    return line.words.map((w, i) => ({ s: w.s, e: Math.max(w.s + 120, line.words[i + 1]?.s ?? Math.min(end, w.s + beat * 2)) }));
-  }
-  const words = line.text.split(/\s+/).filter(Boolean);
-  if (!words.length || line.text === '♪') return [];
-  const syl = words.map(syllables);
-  const total = syl.reduce((a, b) => a + b, 0);
-  const gap = end - line.t;
-  // roughly one syllable per eighth note, but always finish a little before the next line
-  const sing = Math.min(gap * 0.92, Math.max(gap * 0.5, total * (beat / 2)));
-  const grid = beat / 4; // snap word starts to sixteenth notes, so highlights land on the rhythm
+// Little words get sung quickly; long vowels and the last word of a phrase get held.
+const QUICK = new Set(['a', 'an', 'the', 'to', 'of', 'and', 'i', 'in', 'on', 'it', 'is', 'at', 'my', 'me', 'you', 'we', 'be', 'so', 'but', 'or', 'oh', 'im', "i'm", 'for', 'with', 'your', 'that']);
+function wordWeight(w, i, n) {
+  const bare = w.toLowerCase().replace(/[^a-z']/g, '');
+  let k = syllables(w);
+  if (QUICK.has(bare)) k *= 0.7;
+  if (/(oo|ee|ay|ow|ah|aa|ii|uu)/.test(bare) || /(ing|ay|ow|ey|ore|ire|ight)$/.test(bare)) k *= 1.2;
+  if (/(.)\1\1/.test(bare)) k *= 1.6; // "sooo", "nooo": stretched notes
+  if (i === n - 1) k *= 1.8; // the end of a phrase is held
+  else if (/[,;:]$/.test(w)) k *= 1.3;
+  return k;
+}
+
+/** Times the words of one stretch of singing, from `t` until `end` (estimated, rhythm-aware). */
+function estimateWords(words, t, end, beat) {
+  if (!words.length) return [];
+  const wts = words.map((w, i) => wordWeight(w, i, words.length));
+  // a comma is a breath: a short pause before the next word
+  const pauses = words.map((w, i) => (i < words.length - 1 && /[,;:.!?]$/.test(w) ? 0.45 : 0));
+  const total = wts.reduce((a, b) => a + b, 0) + pauses.reduce((a, b) => a + b, 0);
+  const gap = end - t;
+  // about one syllable per eighth note, but finish a little before what comes next
+  const sing = Math.min(gap * 0.94, Math.max(gap * 0.5, total * (beat / 2)));
+  const unit = sing / total;
+  const grid = beat / 4; // word starts land on sixteenth notes, so they sit on the rhythm
   let acc = 0;
-  let last = line.t;
+  let last = t;
   return words.map((w, i) => {
-    let st = line.t + (sing * acc) / total;
-    st = Math.max(last, line.t + Math.round((st - line.t) / grid) * grid);
-    acc += syl[i];
-    const en = Math.max(st + 90, line.t + (sing * acc) / total);
+    let st = t + acc * unit;
+    st = Math.max(last, t + Math.round((st - t) / grid) * grid);
+    acc += wts[i];
+    const en = Math.max(st + 90, t + acc * unit);
+    acc += pauses[i];
     last = st;
     return { s: st, e: en };
   });
+}
+
+const splitWords = (text) => text.split(/\s+/).filter(Boolean);
+
+/** Start/end time (ms) of every word in a line (main words, then background words). */
+function timeWords(line, next, beat) {
+  const end = next ?? line.t + 4000;
+  if (line.text === '♪') return [];
+  const mainEnd = line.bg?.t ?? end;
+  const exact = (words, stop) => words.map((w, i) => ({ s: w.s, e: Math.max(w.s + 120, words[i + 1]?.s ?? Math.min(stop, w.s + beat * 2)) }));
+  const main = line.words ? exact(line.words, mainEnd) : null;
+  if (!line.bg) return main || estimateWords(splitWords(line.text), line.t, end, beat);
+  if (line.bg.t != null) {
+    // a background line with its own time: main words before it, background words after
+    const bgWords = line.bg.words ? exact(line.bg.words, end) : estimateWords(splitWords(line.bg.text), line.bg.t, end, beat);
+    return [...(main || estimateWords(splitWords(line.text), line.t, mainEnd, beat)), ...bgWords];
+  }
+  // "(echo)" at the end of a line: sung right after the main words
+  if (main) return [...main, ...estimateWords(splitWords(line.bg.text), main.at(-1)?.e ?? line.t, end, beat)];
+  return estimateWords([...splitWords(line.text), ...splitWords(line.bg.text)], line.t, end, beat);
+}
+
+/**
+ * Background vocals: a line that's all in brackets, like "(I promise you)", or a bracketed bit
+ * at the end of a line, is shown smaller under the main line and lights up at its own time.
+ */
+export function groupBackground(lines) {
+  const out = [];
+  for (const l0 of lines) {
+    const l = { ...l0 };
+    const whole = l.text.match(/^\s*\(([^()]+)\)\s*$/);
+    const prev = out.at(-1);
+    if (whole && prev && prev.text !== '♪' && !prev.bg && l.t - prev.t < 12000) {
+      prev.bg = { t: l.t, text: whole[1].trim(), words: l.words?.map((w) => ({ ...w, text: w.text.replace(/[()]/g, '') })).filter((w) => w.text) || null };
+      continue;
+    }
+    const tail = !l.words && l.text.match(/^(.*\S)\s*\(([^()]+)\)\s*$/);
+    if (tail) {
+      l.text = tail[1];
+      l.bg = { t: null, text: tail[2].trim() };
+    }
+    out.push(l);
+  }
+  return out;
 }
 
 async function lrclib(path) {
@@ -212,6 +268,7 @@ export class LyricsView {
   }
 
   set({ lines, synced }) {
+    if (synced) lines = groupBackground(lines);
     this.lines = lines;
     this.synced = !!synced;
     this.active = -2;
@@ -226,11 +283,8 @@ export class LyricsView {
     this.wIdx = -1;
     this.track.innerHTML = lines
       .map((l, i) => {
-        const spans = l.text
-          .split(/\s+/)
-          .filter(Boolean)
-          .map((w) => `<span class="w">${esc(w)}</span>`)
-          .join(' ');
+        const words = (t) => splitWords(t).map((w) => `<span class="w">${esc(w)}</span>`).join(' ');
+        const spans = words(l.text) + (l.bg ? `<span class="lyric-bg">${words(l.bg.text)}</span>` : '');
         const inst = l.text === '♪' ? ' inst' : '';
         return `<button class="lyric${inst}" data-i="${i}" style="--i:${i}" tabindex="-1"><span class="lyric-text">${inst ? '<span class="dots"><i></i><i></i><i></i></span>' : spans}</span></button>`;
       })
