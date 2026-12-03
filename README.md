@@ -47,6 +47,20 @@ npm run dev
 
 Open **http://127.0.0.1:5173**, paste your Client ID, and connect. On a computer the music can play right in the browser (Spotify's Web Playback SDK, Premium only), or Spotifier can control Spotify on your phone or desktop app.
 
+## 2c. Windows PC (.exe)
+
+1. Download **Spotifier.exe** and double-click it. Windows may say "Windows protected your PC" because the app isn't signed: press **More info → Run anyway**.
+2. It opens in its own window (using Microsoft Edge or Chrome, which every Windows PC has, so music can play right inside the app).
+3. Connect with the **same Client ID** you use on your phone. The address it uses, `http://127.0.0.1:5173/`, is the Redirect URI you already added.
+
+To build it yourself: `npm run desktop:exe` (needs Go), which creates `desktop/Spotifier.exe`.
+
+## 2d. Website (GitHub Pages)
+
+1. On GitHub open the repository's **Settings → Pages** and set **Source** to **GitHub Actions**. Every push then publishes the site to `https://<your-username>.github.io/Spotifier/`.
+2. In your Spotify app's settings add that exact address (with the slash at the end) as another **Redirect URI**.
+3. Open the address in Chrome, Edge or Safari. In Chrome or Edge you can also press **Install** in the address bar so it opens like an app.
+
 ## Tips
 
 - **Lyrics light up word by word.** When a song's lyrics only have line timing, Spotifier estimates the song's tempo and lines the words up with the beat. If the words run early or late, open **⋯ → Lyrics timing** (or the clock button in full-screen lyrics) and nudge them. It's saved per song.

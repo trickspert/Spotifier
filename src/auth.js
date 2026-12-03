@@ -37,7 +37,7 @@ export function setClientId(id) {
 
 export function redirectUri() {
   if (isNative) return NATIVE_REDIRECT; // the Android app is opened through this deep link
-  return import.meta.env.VITE_SPOTIFY_REDIRECT_URI || `${location.origin}/`;
+  return import.meta.env.VITE_SPOTIFY_REDIRECT_URI || new URL(import.meta.env.BASE_URL, location.origin).href;
 }
 
 /** True when the page is opened from an address Spotify will accept as a redirect. */

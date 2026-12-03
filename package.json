@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "android:sync": "vite build && cap sync android",
     "android:apk": "vite build && cap sync android && cd android && ./gradlew assembleDebug",
-    "android:assets": "node scripts/android-assets.cjs"
+    "android:assets": "node scripts/android-assets.cjs",
+    "desktop:exe": "vite build && rm -rf desktop/web && cp -r dist desktop/web && cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w -H=windowsgui\" -o Spotifier.exe ."
   },
   "devDependencies": {
     "@capacitor/android": "8.6.0",
