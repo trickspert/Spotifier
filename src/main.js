@@ -593,6 +593,10 @@ function placeTabPill() {
   if (on) {
     pill.style.left = `${on.offsetLeft}px`;
     pill.style.width = `${on.offsetWidth}px`;
+    // on a PC the tabs run down a sidebar, so the pill moves vertically too
+    const side = matchMedia('(min-width: 1000px)').matches;
+    pill.style.top = side ? `${on.offsetTop}px` : '';
+    pill.style.height = side ? `${on.offsetHeight}px` : '';
   }
 }
 addEventListener('resize', placeTabPill);
@@ -931,11 +935,13 @@ function openConnect(error) {
   const uri = redirectUri();
   const valid = redirectLooksValid();
   const fixUrl = location.href.replace('//localhost', '//127.0.0.1');
+  const ready = !!getClientId() && !error; // already set up: just a Connect button
   showModal(`<div class="modal-card lg connect">
     <span class="kicker">Spotify Premium</span>
     <h2 class="title" data-text="Connect your account">Connect your account</h2>
     ${error ? `<p class="note error">${esc(error)}</p>` : ''}
     ${!valid ? `<p class="note error">Spotify doesn’t allow <b>localhost</b>. Open <a href="${esc(fixUrl)}">${esc(fixUrl)}</a> instead and connect from there.</p>` : ''}
+    ${ready ? '<p class="muted">Sign in with Spotify and you’re in. Your music, playlists and lyrics, in glass.</p><details class="setup"><summary>Use a different Spotify app (Client ID)</summary>' : ''}
     <ol class="steps">
       <li>Go to <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>, log in with your Premium account and press <b>Create app</b>.</li>
       <li>Under <b>Redirect URIs</b> paste this exactly, then press <b>Add</b>:
@@ -944,6 +950,7 @@ function openConnect(error) {
       <li>Open the app’s <b>Settings</b>, copy the <b>Client ID</b> and paste it below.</li>
     </ol>
     <label class="field"><span>Client ID</span><input id="client-id" value="${esc(getClientId())}" placeholder="32 letters and numbers" spellcheck="false" autocomplete="off" /></label>
+    ${ready ? '</details>' : ''}
     <div class="modal-actions">
       <button class="pill-white" data-act="do-login">Connect Spotify</button>
       <button class="pill" data-act="close-modal">${isDemo() ? 'Explore the demo first' : 'Close'}</button>

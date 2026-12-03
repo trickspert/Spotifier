@@ -29,6 +29,7 @@ func main() {
 	for ext, t := range map[string]string{".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".json": "application/json", ".webmanifest": "application/manifest+json"} {
 		mime.AddExtensionType(ext, t)
 	}
+	install()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil { // already running: just open another window
 		openWindow(false)
@@ -54,12 +55,15 @@ func main() {
 func openWindow(wait bool) bool {
 	dir, _ := os.UserConfigDir()
 	profile := filepath.Join(dir, "Spotifier", "window")
-	args := []string{"--app=" + url, "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--window-size=1280,820"}
+	args := []string{"--app=" + url, "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
+		"--autoplay-policy=no-user-gesture-required", "--window-size=1360,860", "--disable-features=msEdgeSidebarV2,msHubApps,msUndersideButton,Translate",
+		"--hide-crash-restore-bubble", "--disable-sync"}
 	for _, b := range browsers() {
 		if _, err := os.Stat(b); err != nil {
 			continue
 		}
 		cmd := exec.Command(b, args...)
+		hide(cmd)
 		if cmd.Start() == nil {
 			if wait {
 				cmd.Wait()

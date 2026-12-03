@@ -1,0 +1,24 @@
+1 ICON "icon.ico"
+1 24 "app.manifest"
+1 VERSIONINFO
+FILEVERSION 1,9,0,0
+PRODUCTVERSION 1,9,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "Spotifier"
+      VALUE "FileDescription", "Spotifier"
+      VALUE "FileVersion", "1.9"
+      VALUE "InternalName", "Spotifier"
+      VALUE "OriginalFilename", "Spotifier.exe"
+      VALUE "ProductName", "Spotifier"
+      VALUE "ProductVersion", "1.9"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

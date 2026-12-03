@@ -71,6 +71,12 @@ const BG = 'radial-gradient(120% 100% at 30% 0%, #222227, #0a0a0c 70%)';
     const o = Math.round(Math.min(w, h) * 0.28);
     await shot(file, w, h, page(w, h, BG, orb(o)));
   }
+  // PC / web icons: rounded tile, used for the .exe, the window and the taskbar
+  const ROOT = path.join(__dirname, '..');
+  for (const [file, sz] of [['public/icon-192.png', 192], ['public/icon-512.png', 512], ['desktop/winres/icon.png', 256], ['desktop/winres/icon16.png', 32]]) {
+    fs.mkdirSync(path.dirname(path.join(ROOT, file)), { recursive: true });
+    await shot(path.join(ROOT, file), sz, sz, page(sz, sz, 'transparent', `<div style="width:${sz}px;height:${sz}px;border-radius:${sz * 0.24}px;background:${BG};display:grid;place-items:center">${orb(sz * 0.9)}</div>`), true);
+  }
   await b.close();
   console.log('Android icons and splash screens written');
 })();

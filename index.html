@@ -6,6 +6,9 @@
     <meta name="theme-color" content="#09090b" />
     <title>Spotifier</title>
     <link rel="icon" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -19,11 +22,13 @@
       <div class="mini lg" data-act="open-player" role="button" tabindex="0" aria-label="Open player">
         <img class="np-art mini-art" alt="" />
         <span class="mini-meta"><b class="np-name">Nothing playing</b><span class="np-artist-small">Pick a song to start</span></span>
+        <button class="icon-btn mini-prev" data-act="prev" aria-label="Previous" data-icon="prev"></button>
         <button class="icon-btn play-toggle" data-act="toggle" aria-label="Play"></button>
         <button class="icon-btn" data-act="next" aria-label="Next" data-icon="forward"></button>
         <span class="mini-line"><i></i></span>
       </div>
       <div class="dock-row">
+        <a href="#/home" class="brand" aria-label="Spotifier home"><img src="/favicon.svg" alt="" /><b>Spotifier</b></a>
         <nav class="tabbar lg" aria-label="Main">
           <span class="tab-pill" aria-hidden="true"></span>
           <a href="#/home" data-tab="home"><span data-icon="home"></span><b>Home</b></a>
@@ -31,7 +36,7 @@
           <a href="#/liked" data-tab="liked"><span data-icon="heartOutline"></span><b>Liked</b></a>
           <a href="#/settings" data-tab="settings"><span data-icon="user"></span><b>You</b></a>
         </nav>
-        <a href="#/search" class="circle lg search-bubble" data-tab="search" aria-label="Search"><span data-icon="search"></span></a>
+        <a href="#/search" class="circle lg search-bubble" data-tab="search" aria-label="Search"><span data-icon="search"></span><b class="side-label">Search</b></a>
       </div>
     </div>
 

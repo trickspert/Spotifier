@@ -49,11 +49,13 @@ Open **http://127.0.0.1:5173**, paste your Client ID, and connect. On a computer
 
 ## 2c. Windows PC (.exe)
 
-1. Download **Spotifier.exe** and double-click it. Windows may say "Windows protected your PC" because the app isn't signed: press **More info → Run anyway**.
-2. It opens in its own window (using Microsoft Edge or Chrome, which every Windows PC has, so music can play right inside the app).
-3. Connect with the **same Client ID** you use on your phone. The address it uses, `http://127.0.0.1:5173/`, is the Redirect URI you already added.
+1. Download **Spotifier.exe** and double-click it. Windows may say "Windows protected your PC" because the app isn't signed: press **More info → Run anyway** (only the first time).
+2. It installs itself: Spotifier appears in the **Start menu** and on your **desktop**, and opens in its own window with a PC layout (sidebar, now-playing bar, hover effects). Opening a newer Spotifier.exe later updates it.
+3. Paste your **Client ID** once (the same one your phone uses; the address `http://127.0.0.1:5173/` is already in your Spotify app). After that it's just **Connect Spotify**.
 
-To build it yourself: `npm run desktop:exe` (needs Go), which creates `desktop/Spotifier.exe`.
+The window runs on Microsoft Edge's engine (built into Windows), which has the copy protection Spotify needs to play music inside the app. Nothing else to install.
+
+To build it yourself: `npm run desktop:exe` (needs Go), which creates `desktop/Spotifier.exe`. Optional: set `VITE_SPOTIFY_CLIENT_ID=<your id>` while building to put your Client ID inside the .exe.
 
 ## 2d. Website (GitHub Pages)
 
