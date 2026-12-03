@@ -35,7 +35,12 @@ export const DEFAULTS = {
   // ---- app settings (You tab) ----
   playOn: 'here', // 'here' = start music on this device, 'active' = on whatever device is already playing
   skipExplicit: false,
-  songRadio: true, // a single song plays on into similar songs
+  songRadio: true,
+  mixMode: false, // Mix mode: songs glide into each other
+  mixPreset: 'auto',
+  mixLength: 6,
+  mixTrim: true,
+  highlight: 'apple', // lyric highlight: 'apple' | 'sweep' | 'fade' // a single song plays on into similar songs
   wordSync: true, // light lyrics up word by word (off = whole line at once)
   keepAwake: true, // keep the screen on in full-screen lyrics
   showArtist: true, // "About the artist" in Now Playing
@@ -110,6 +115,7 @@ export function applyTheme(s, palette) {
   root.dataset.mode = s.mode;
   root.dataset.title = s.titleStyle;
   root.dataset.lyrics = s.lyricsStyle;
+  root.dataset.hl = s.highlight || 'apple';
   root.dataset.align = s.lyricAlign;
   root.dataset.imm = s.immersiveStyle || 'classic';
   root.dataset.backdrop = s.backdrop;

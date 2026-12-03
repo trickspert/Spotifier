@@ -305,7 +305,11 @@ export class LyricsView {
             el.classList.remove('now');
             el.classList.add('sung'); // leaves a glow that slowly fades: the trail
           }
-          this.words[w]?.classList.add('now');
+          const cw = this.words[w];
+          if (cw) {
+            cw.classList.add('now');
+            cw.classList.toggle('long', (wt[w + 1]?.s ?? wt[w].e) - wt[w].s > 750); // held notes glow
+          }
           this.wIdx = w;
           this.lastWp = -1;
         }

@@ -12,7 +12,8 @@ import { LyricsView, getLyrics, clearLyricsCache } from './lyrics.js';
 import { Spotify, normTrack, bestImage, playlistEntryTrack, setImageSize } from './api.js';
 import { getArtistInfo, clearArtistCache, compactNumber } from './artist.js';
 const mixer = () => import('./mixer.js'); // loaded the first time you make a mix
-const localai = () => import('./localai.js'); // on-device AI, loaded only if you turn it on
+const localai = () => import('./localai.js');
+import { Mixer as DjMixer, MIX_PRESETS, mixCurves, mixTiming } from './mix.js'; // on-device AI, loaded only if you turn it on
 import { handleCallback, isLoggedIn, login, logout, getClientId, setClientId, redirectUri, redirectLooksValid } from './auth.js';
 import { demoTracks, demoPlaylists } from './demo.js';
 import { isNative, NATIVE_REDIRECT, onAppUrl, closeBrowser, onBackButton, onResume, minimize, setStatusBar, openSpotifyApp, haptic, setHaptics, openExternal, showNowPlaying, hideNowPlaying, onNowPlayingAction, eqInfo, eqSet, eqOpenSystem } from './native.js';
@@ -403,6 +404,7 @@ function moreMenu() {
     <button class="row" data-act="device"><span class="row-icon">${icons.device}</span><span class="row-meta"><b>Choose device</b></span></button>
     <button class="row" data-act="immersive-from-menu"><span class="row-icon">${icons.lyrics}</span><span class="row-meta"><b>Full screen lyrics</b></span></button>
     <button class="row" data-act="lyrics-timing"><span class="row-icon">${icons.clock}</span><span class="row-meta"><b>Lyrics timing</b></span></button>
+    <button class="row" data-act="mix-mode"><span class="row-icon">${icons.sliders}</span><span class="row-meta"><b>Mix mode</b>${S.settings.mixMode ? '<span>On</span>' : ''}</span></button>
     <button class="row" data-act="sleep"><span class="row-icon">${icons.moon}</span><span class="row-meta"><b>Sleep timer</b>${S.sleep ? '<span>On</span>' : ''}</span></button>
     <button class="row" data-act="settings"><span class="row-icon">${icons.user}</span><span class="row-meta"><b>Settings</b></span></button>
     <button class="pill wide" data-act="close-modal">Close</button>
@@ -1141,6 +1143,62 @@ const progressBar = (loaded, total) => {
   return `<div class="dl"><i style="width:${pct}%"></i></div><p class="fine">${total ? `${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB` : 'Starting…'}</p>`;
 };
 
+// ---------- mix mode ----------
+function mixMenu() {
+  const st = S.settings;
+  const p = S.player;
+  const t = p?.state.track;
+  const nx = p?.state.next;
+  const card = (x, label) =>
+    x
+      ? `<div class="mix-song"><img src="${esc(x.image || PLACEHOLDER)}" alt="" /><span class="row-meta"><small>${label}</small><b>${esc(x.name)}</b><span>${esc(x.artists)}</span></span></div>`
+      : `<div class="mix-song empty"><span class="row-meta"><small>${label}</small><b>${label === 'Now' ? 'Nothing playing' : 'The next song'}</b></span></div>`;
+  const preset = st.mixPreset || 'auto';
+  showModal(`<div class="modal-card lg dj-card">
+    <div class="eq-head"><h2 class="title">Mix mode</h2>
+      <label class="toggle"><input type="checkbox" data-mix-toggle ${st.mixMode ? 'checked' : ''} /><i></i></label></div>
+    <p class="muted">Songs glide into each other instead of stopping and starting.</p>
+    ${card(t, 'Now')}
+    <div class="mix-visual" id="mix-visual">${mixCurves(st, t?.duration)}</div>
+    ${card(nx, 'Next')}
+    <div class="chips-row mix-presets">${Object.entries(MIX_PRESETS)
+      .map(([k, v]) => `<button class="tag ${preset === k ? 'on' : ''}" data-mix-preset="${k}">${k === 'auto' ? icons.sparkle : ''}${v.label}</button>`)
+      .join('')}</div>
+    <p class="fine" id="mix-desc">${MIX_PRESETS[preset].desc}</p>
+    <label class="slider ${preset === 'auto' ? 'off' : ''}" id="mix-len-row"><span>Length<em id="mix-len">${st.mixLength || 6}s</em></span><input type="range" data-mix-len min="2" max="12" step="1" value="${st.mixLength || 6}" /></label>
+    <label class="toggle"><span>Skip the quiet end of songs</span><input type="checkbox" data-mix-trim ${st.mixTrim === false ? '' : 'checked'} /><i></i></label>
+    <p class="fine">Spotify plays one song at a time, so songs can’t overlap; the volume glides instead. Smoothest when music plays inside Spotifier.</p>
+    <div class="modal-actions"><button class="pill-white" data-act="close-modal">Done</button></div>
+  </div>`);
+}
+function refreshMixPanel() {
+  const st = S.settings;
+  const vis = $('#mix-visual');
+  if (!vis) return;
+  vis.innerHTML = mixCurves(st, S.player?.state.track?.duration);
+  const preset = st.mixPreset || 'auto';
+  $$('[data-mix-preset]').forEach((b) => b.classList.toggle('on', b.dataset.mixPreset === preset));
+  $('#mix-desc').textContent = MIX_PRESETS[preset].desc;
+  $('#mix-len-row').classList.toggle('off', preset === 'auto');
+}
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-mix-len]')) {
+    updateSetting('mixLength', Number(e.target.value));
+    $('#mix-len').textContent = `${e.target.value}s`;
+    refreshMixPanel();
+  }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches?.('[data-mix-toggle]')) {
+    updateSetting('mixMode', e.target.checked);
+    toast(e.target.checked ? 'Mix mode on: songs will glide into each other' : 'Mix mode off');
+    if (route().name === 'settings') renderSettingsPage();
+  } else if (e.target.matches?.('[data-mix-trim]')) {
+    updateSetting('mixTrim', e.target.checked);
+    refreshMixPanel();
+  }
+});
+
 // ---------- equalizer ----------
 const EQ_PRESETS = {
   Flat: [[60, 0], [16000, 0]],
@@ -1241,6 +1299,7 @@ function renderSettingsPage() {
         <div class="seg lg" role="group"><button data-seg="playOn" data-val="here" class="${s.playOn !== 'active' ? 'on' : ''}">This device</button><button data-seg="playOn" data-val="active" class="${s.playOn === 'active' ? 'on' : ''}">Device that’s playing</button></div></div>
       ${tog('skipExplicit', 'Skip explicit songs')}
       ${tog('songRadio', 'Song radio', 'A song you pick from search plays on into similar songs')}
+      ${link('mix-mode', 'Mix mode', S.settings.mixMode ? MIX_PRESETS[S.settings.mixPreset || 'auto'].label : 'Off')}
       ${link('eq', 'Equalizer', S.settings.eqEnabled ? 'On' : 'Off')}
       ${link('sleep', 'Sleep timer', sleepState)}
       ${isDemo() ? '' : link('device', 'Devices')}
@@ -1257,6 +1316,8 @@ function renderSettingsPage() {
     <div class="group lg">
       <div class="set-row column"><span class="set-text"><b>Lyric colors</b><small>The glow on each word</small></span>
         <div class="seg lg" role="group"><button data-seg="lyricColors" data-val="album" class="${s.lyricColors !== 'theme' ? 'on' : ''}">Album cover</button><button data-seg="lyricColors" data-val="theme" class="${s.lyricColors === 'theme' ? 'on' : ''}">My theme</button></div></div>
+      <div class="set-row column"><span class="set-text"><b>Highlight style</b><small>How the words light up as they’re sung</small></span>
+        <div class="seg lg" role="group">${[['apple', 'Apple'], ['sweep', 'Glow sweep'], ['fade', 'Word fade']].map(([v, l]) => `<button data-seg="highlight" data-val="${v}" class="${(s.highlight || 'apple') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       ${tog('wordSync', 'Word-by-word highlight', 'Off lights up the whole line at once')}
       ${tog('keepAwake', 'Keep screen on in full-screen lyrics')}
       ${link('lyrics-timing', 'Lyrics timing for this song')}
@@ -1343,6 +1404,7 @@ const actions = {
   'close-player': closePlayer,
   'lyrics-timing': lyricTimingMenu,
   sleep: sleepMenu,
+  'mix-mode': mixMenu,
   immersive: toggleImmersive,
   'immersive-from-menu': () => {
     closeModal();
@@ -1616,6 +1678,12 @@ document.addEventListener('click', (e) => {
     saveSettings(S.settings);
     return renderSettings();
   }
+  if ((el = t.closest('[data-mix-preset]'))) {
+    updateSetting('mixPreset', el.dataset.mixPreset);
+    refreshMixPanel();
+    if (route().name === 'settings') renderSettingsPage();
+    return;
+  }
   if ((el = t.closest('[data-seg]'))) {
     updateSetting(el.dataset.seg, el.dataset.val);
     if (route().name === 'settings') renderSettingsPage();
@@ -1660,10 +1728,13 @@ document.addEventListener('keydown', (e) => {
 let lastSec = -1;
 let lastBar = 0;
 const miniLine = $('.mini-line i');
+const djMix = new DjMixer(() => S.player, () => S.settings); // Mix mode: smooth song-to-song transitions
 const pcBar = matchMedia('(min-width: 1000px)'); // PC layout: the bottom bar has its own scrubber
 function loop(now) {
   const p = S.player;
   if (p) {
+    djMix.tick(now);
+    document.documentElement.classList.toggle('mixing', djMix.active);
     const pos = p.position();
     const dur = p.state.duration;
     const frac = dur ? clamp(pos / dur, 0, 1) : 0;

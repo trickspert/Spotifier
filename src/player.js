@@ -49,7 +49,7 @@ export class DemoPlayer extends BasePlayer {
   }
   _load(autoplay) {
     const t = this.queue[this.index];
-    this.set({ track: t, duration: t.duration, position: 0, paused: !autoplay });
+    this.set({ track: t, next: this.queue[(this.index + 1) % this.queue.length], duration: t.duration, position: 0, paused: !autoplay });
   }
   toggle() {
     if (!this.state.track) return this.play({ tracks: demoTracks(), index: 0 });
@@ -154,6 +154,7 @@ export class SpotifyPlayer extends BasePlayer {
     const t = s.track_window?.current_track;
     this.set({
       track: normTrack(t),
+      next: normTrack(s.track_window?.next_tracks?.[0]),
       duration: s.duration,
       position: s.position,
       paused: s.paused,

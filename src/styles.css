@@ -1163,3 +1163,46 @@ button.set-row:active, label.set-row:active { background: var(--hover); }
 }
 @media (min-width: 900px) { .player-art { grid-column: 1; grid-row: 1; align-self: start; } .player-body { grid-column: 2; grid-row: 1; } }
 @media (min-width: 900px) { .player-art { top: 0; margin-top: 0; } }
+
+/* ---------- Highlight styles (You → Lyrics → Highlight style) ---------- */
+/* Apple: near-white sweep, each word rises a hair as it fills, held notes glow and swell */
+[data-hl='apple'] .lyric.active .w {
+  --hi: color-mix(in srgb, var(--lc) 8%, var(--text));
+  --lo: color-mix(in srgb, var(--text) 32%, transparent);
+  text-shadow: none; translate: 0 calc((1 - var(--f)) * 0.06em);
+  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-hl='apple'] .lyric.active .w.sung { animation: none; }
+[data-hl='apple'] .lyric.active .w.long.now { text-shadow: 0 0 calc(var(--f) * 18px) rgb(255 255 255 / calc(var(--f) * 0.5)); scale: calc(1 + var(--f) * 0.045); }
+[data-hl='apple'] .lyric.active .w.long.sung { animation: apple-held 1.4s ease-out forwards; }
+@keyframes apple-held { from { text-shadow: 0 0 18px rgb(255 255 255 / 0.5); scale: 1.045; } to { text-shadow: 0 0 0 transparent; scale: 1; } }
+/* Word fade: the earlier style, each word fades up in the cover color */
+[data-hl='fade'] .lyric.active .w { background: none; color: var(--lo); text-shadow: none; transition: color 450ms ease-out, text-shadow 1400ms ease-out; }
+[data-hl='fade'] .lyric.active .w.now, [data-hl='fade'] .lyric.active .w.sung, [data-hl='fade'] .lyric.active .w.whole {
+  color: var(--hi); animation: none;
+  text-shadow: 0 0 16px color-mix(in srgb, var(--lc) 50%, transparent), 0 0 4px rgb(255 255 255 / 0.22);
+}
+
+/* ---------- Mix mode panel ---------- */
+.dj-card .muted { margin: 2px 0 14px; }
+.mix-song { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 18px; background: rgb(var(--fill-rgb) / 0.06); }
+.mix-song img { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.6); }
+.mix-song small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.mix-song.empty { min-height: 68px; padding-left: 16px; }
+.mix-visual { margin: 6px 0; padding: 4px 6px; border-radius: 18px; }
+.mix-curves { display: block; width: 100%; height: auto; overflow: visible; }
+.mix-curves path { fill: none; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; transition: d 0.5s var(--ease); }
+.mix-curves .mc-out { stroke: var(--l1, var(--c1)); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l1, var(--c1)) 60%, transparent)); }
+.mix-curves .mc-in { stroke: var(--l2, var(--c2)); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l2, var(--c2)) 60%, transparent)); }
+.mix-curves .mc-base { stroke: var(--hair); stroke-width: 1; }
+.mix-curves .mc-label { fill: var(--text-3); font-size: 10px; font-weight: 600; }
+.mix-presets { flex-wrap: nowrap; margin-top: 14px; }
+.mix-presets .tag { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; }
+.mix-presets .tag svg { width: 15px; height: 15px; }
+.tag.on { background: var(--text); color: var(--bg-ink, #0e0e13); }
+.dj-card .slider.off { opacity: 0.35; pointer-events: none; }
+.dj-card .toggle { margin: 10px 0 4px; }
+/* while songs are gliding into each other */
+.mixing .mini-art { animation: mix-pulse 1.4s ease-in-out infinite; }
+.mixing .mix-btn { color: var(--l1, var(--c1)) !important; }
+@keyframes mix-pulse { 50% { scale: 0.94; filter: brightness(1.15); } }
