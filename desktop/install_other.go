@@ -2,7 +2,12 @@
 
 package main
 
-import "os/exec"
+import (
+	"fmt"
+	"os/exec"
+)
 
-func install()            {}
+func install()           {}
 func hide(cmd *exec.Cmd) {}
+
+func fail(msg string) { logf("error: " + msg); fmt.Println(msg) }

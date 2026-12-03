@@ -15,14 +15,18 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 //go:embed all:web
 var web embed.FS
 
-const addr = "127.0.0.1:5173"
-const url = "http://" + addr + "/"
+// 5173 first: it's the Redirect URI you added to your Spotify app. If Windows has that
+// port reserved (Hyper-V, WSL and Docker often reserve ranges), backup ports are tried.
+var ports = []string{"5173", "8888", "43117", "51730"}
+var url = "http://127.0.0.1:5173/"
+var lastPing atomic.Int64
 
 func main() {
 	// Windows sometimes maps .js to the wrong type in the registry, which breaks the app
@@ -30,14 +34,38 @@ func main() {
 		mime.AddExtensionType(ext, t)
 	}
 	install()
-	ln, err := net.Listen("tcp", addr)
-	if err != nil { // already running: just open another window
-		openWindow(false)
+	logf("starting")
+	var ln net.Listener
+	for _, p := range ports {
+		url = "http://127.0.0.1:" + p + "/"
+		l, err := net.Listen("tcp", "127.0.0.1:"+p)
+		if err == nil {
+			ln = l
+			break
+		}
+		logf("port " + p + ": " + err.Error())
+		if isSpotifier(p) { // already running: just open another window
+			openWindow(false)
+			return
+		}
+	}
+	if ln == nil {
+		fail("Spotifier couldn't start its local server (Windows blocked every port it tried). Restarting your PC usually fixes this.")
 		return
 	}
+	logf("serving " + url)
 	root, _ := fs.Sub(web, "web")
 	files := http.FileServer(http.FS(root))
 	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/__alive" { // the open app window checks in every few seconds
+			lastPing.Store(time.Now().Unix())
+			w.WriteHeader(204)
+			return
+		}
+		if r.URL.Path == "/__spotifier" {
+			w.Write([]byte("spotifier"))
+			return
+		}
 		p := strings.TrimPrefix(r.URL.Path, "/")
 		if _, err := fs.Stat(root, p); p != "" && err != nil { // app routes fall back to the app
 			r.URL.Path = "/"
@@ -46,9 +74,40 @@ func main() {
 		files.ServeHTTP(w, r)
 	}))
 	time.Sleep(150 * time.Millisecond)
+	lastPing.Store(time.Now().Unix())
 	if os.Getenv("SPOTIFIER_SERVE_ONLY") != "" || !openWindow(true) {
 		select {} // opened in the default browser; keep serving
 	}
+	// The window's process may hand off to an Edge that's already running and exit at once,
+	// so only quit once no Spotifier window has checked in for a while.
+	for time.Now().Unix()-lastPing.Load() < 150 { // minimized windows may only check in once a minute
+		time.Sleep(5 * time.Second)
+	}
+	logf("window closed, exiting")
+}
+
+func isSpotifier(port string) bool {
+	c := http.Client{Timeout: 800 * time.Millisecond}
+	r, err := c.Get("http://127.0.0.1:" + port + "/__spotifier")
+	if err != nil {
+		return false
+	}
+	defer r.Body.Close()
+	b := make([]byte, 9)
+	n, _ := r.Body.Read(b)
+	return string(b[:n]) == "spotifier"
+}
+
+// logf writes to %AppData%\Spotifier\spotifier.log so problems can be traced.
+func logf(msg string) {
+	dir, _ := os.UserConfigDir()
+	os.MkdirAll(filepath.Join(dir, "Spotifier"), 0o755)
+	f, err := os.OpenFile(filepath.Join(dir, "Spotifier", "spotifier.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.WriteString(time.Now().Format("2006-01-02 15:04:05 ") + msg + "\n")
 }
 
 // openWindow opens Spotifier in an app window and (if wait) returns once it's closed.

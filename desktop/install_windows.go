@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unsafe"
 )
 
 // install makes Spotifier a normal installed app the first time it's opened:
@@ -53,6 +54,14 @@ func copyFile(src, dst string) error {
 	}
 	out.Close()
 	return os.Rename(tmp, dst)
+}
+
+func fail(msg string) {
+	logf("error: " + msg)
+	user32 := syscall.NewLazyDLL("user32.dll")
+	t, _ := syscall.UTF16PtrFromString("Spotifier")
+	m, _ := syscall.UTF16PtrFromString(msg)
+	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), 0x10)
 }
 
 func hide(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }

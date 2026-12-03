@@ -1821,4 +1821,10 @@ async function boot() {
   requestAnimationFrame(loop);
 }
 
+// Windows app: tell the Spotifier.exe server this window is still open (it quits once no window checks in)
+if (!isNative && location.hostname === '127.0.0.1' && !import.meta.env.DEV) {
+  const alive = () => fetch('/__alive', { cache: 'no-store' }).catch(() => {});
+  alive();
+  setInterval(alive, 10_000);
+}
 boot();
