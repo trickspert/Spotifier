@@ -35,6 +35,7 @@ export const DEFAULTS = {
   // ---- app settings (You tab) ----
   playOn: 'here', // 'here' = start music on this device, 'active' = on whatever device is already playing
   skipExplicit: false,
+  songRadio: true, // a single song plays on into similar songs
   wordSync: true, // light lyrics up word by word (off = whole line at once)
   keepAwake: true, // keep the screen on in full-screen lyrics
   showArtist: true, // "About the artist" in Now Playing

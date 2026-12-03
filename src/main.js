@@ -156,7 +156,7 @@ for (const el of $$('.progress'))
     onInput: (v) => $$('.t-pos').forEach((el) => (el.textContent = fmt(v * S.player.state.duration))),
     onCommit: (v) => S.player.seek(v * S.player.state.duration),
   });
-makeRange($('.volume'), { kind: 'volume', onInput: (v) => S.player.setVolume(v), onCommit: (v) => S.player.setVolume(v) });
+for (const el of $$('.volume')) makeRange(el, { kind: 'volume', onInput: (v) => S.player.setVolume(v), onCommit: (v) => S.player.setVolume(v) });
 
 // ---------- player wiring ----------
 function wirePlayer(p) {
@@ -194,8 +194,7 @@ function onPlayerChange() {
       b.classList.toggle('on', s.repeat !== 'off');
       b.innerHTML = s.repeat === 'track' ? icons.repeatOne : icons.repeat;
     });
-  const vol = ranges.find((r) => r.kind === 'volume');
-  if (!vol.dragging && changed('volume', s.volume)) vol.el.style.setProperty('--p', s.volume);
+  if (changed('volume', s.volume)) for (const r of ranges) if (r.kind === 'volume' && !r.dragging) r.el.style.setProperty('--p', s.volume);
   if (changed('muted', s.volume === 0)) $$('[data-act="mute"]').forEach((b) => (b.innerHTML = s.volume === 0 ? icons.mute : icons.volume));
   const remote = S.player.remote;
   // a small glass light at the bottom of Now Playing; tap it to pick a device
@@ -293,6 +292,22 @@ async function onTrack(t) {
     theme();
   }
 }
+
+// PC sidebar: your playlists, Apple Music style
+function renderSideList() {
+  const box = $('#side-list');
+  if (!box) return;
+  const here = location.hash.match(/^#\/playlist\/([^/?]+)/)?.[1];
+  box.innerHTML =
+    (S.playlists || [])
+      .slice(0, 40)
+      .map(
+        (p) => `<a class="side-item ${p.id === here ? 'on' : ''}" href="#/playlist/${esc(p.id)}" title="${esc(p.name)}">
+          ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" />` : '<i class="side-ph"></i>'}<span>${esc(p.name)}</span></a>`,
+      )
+      .join('') || '<p class="side-empty">Your playlists show up here</p>';
+}
+addEventListener('hashchange', renderSideList);
 
 function markPlayingRows() {
   $$('[data-tid]').forEach((row) => row.classList.toggle('playing', row.dataset.tid === S.trackId));
@@ -481,6 +496,20 @@ function playFrom(tracks, index, contextUri, contextName) {
   return p.play({ uris: tracks.slice(index, index + 100).map((x) => x.uri) });
 }
 
+// A single song (from search or Recently played) is followed by similar songs, like Spotify's radio
+async function playWithRadio(list, index, name) {
+  const t = list[index];
+  if (isDemo() || S.settings.songRadio === false || !t?.uri) return playFrom(list, index, null, name);
+  try {
+    const { songRadio } = await import('./radio.js');
+    const radio = await Promise.race([songRadio(t, { skipExplicit: !!S.settings.skipExplicit }), new Promise((r) => setTimeout(() => r(null), 2500))]);
+    if (radio?.length >= 3) return playFrom([t, ...radio], 0, null, `${t.name} Radio`);
+  } catch {
+    /* fall through */
+  }
+  return playFrom(list, index, null, name);
+}
+
 // ---------- data ----------
 async function loadLibrary() {
   if (isDemo()) {
@@ -502,6 +531,7 @@ async function loadLibrary() {
       S.recent = (rec.value?.items || []).map((i) => normTrack(i.track)).filter((t) => t && !seen.has(t.id) && seen.add(t.id));
     }
   }
+  renderSideList();
   const r = route();
   if (['home', 'library'].includes(r.name)) render();
 }
@@ -613,6 +643,7 @@ function renderHome() {
         .map(([k, l]) => `<button role="tab" data-chip="${k}" class="${chip === k ? 'on' : ''}" aria-selected="${chip === k}">${l}</button>`)
         .join('')}</div>
     </header>
+    <span class="date-kicker">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span>
     <h1 class="title page-title" data-text="">${greeting()}${first ? `, ${esc(first)}` : ''}</h1>
     ${
       isDemo()
@@ -1209,6 +1240,7 @@ function renderSettingsPage() {
       <div class="set-row column"><span class="set-text"><b>Start music on</b><small>When another device is already playing</small></span>
         <div class="seg lg" role="group"><button data-seg="playOn" data-val="here" class="${s.playOn !== 'active' ? 'on' : ''}">This device</button><button data-seg="playOn" data-val="active" class="${s.playOn === 'active' ? 'on' : ''}">Device that’s playing</button></div></div>
       ${tog('skipExplicit', 'Skip explicit songs')}
+      ${tog('songRadio', 'Song radio', 'A song you pick from search plays on into similar songs')}
       ${link('eq', 'Equalizer', S.settings.eqEnabled ? 'On' : 'Off')}
       ${link('sleep', 'Sleep timer', sleepState)}
       ${isDemo() ? '' : link('device', 'Devices')}
@@ -1554,8 +1586,8 @@ document.addEventListener('click', (e) => {
     return playFrom(c.tracks, start, c.contextUri, c.name);
   }
   if (t.closest('[data-coll-share]')) return shareUrl(S.collection.share, S.collection.name);
-  if ((el = t.closest('[data-si]'))) return playFrom(S.searchTracks, Number(el.dataset.si), null, 'Search');
-  if ((el = t.closest('[data-ri]'))) return playFrom(S.recent, Number(el.dataset.ri), null, 'Recently played');
+  if ((el = t.closest('[data-si]'))) return playWithRadio(S.searchTracks, Number(el.dataset.si), 'Search');
+  if ((el = t.closest('[data-ri]'))) return playWithRadio(S.recent, Number(el.dataset.ri), 'Recently played');
   if ((el = t.closest('[data-open-playlist]'))) return (location.hash = `#/playlist/${el.dataset.openPlaylist}`);
   if ((el = t.closest('[data-open-album]'))) return (location.hash = `#/album/${el.dataset.openAlbum}`);
   if (t.closest('[data-open-liked]')) return (location.hash = '#/liked');
@@ -1628,6 +1660,7 @@ document.addEventListener('keydown', (e) => {
 let lastSec = -1;
 let lastBar = 0;
 const miniLine = $('.mini-line i');
+const pcBar = matchMedia('(min-width: 1000px)'); // PC layout: the bottom bar has its own scrubber
 function loop(now) {
   const p = S.player;
   if (p) {
@@ -1636,7 +1669,7 @@ function loop(now) {
     const frac = dur ? clamp(pos / dur, 0, 1) : 0;
     if (now - lastBar > 100) {
       lastBar = now;
-      if (playerOpen() || immersiveOpen()) for (const r of ranges) if (r.kind === 'seek' && !r.dragging) r.el.style.setProperty('--p', frac.toFixed(4));
+      if (playerOpen() || immersiveOpen() || pcBar.matches) for (const r of ranges) if (r.kind === 'seek' && !r.dragging) r.el.style.setProperty('--p', frac.toFixed(4));
       if (S.sleep?.until && Date.now() > S.sleep.until) {
         S.sleep = null;
         if (!p.state.paused) p.toggle();

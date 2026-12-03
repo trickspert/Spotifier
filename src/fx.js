@@ -193,7 +193,7 @@ export function initFX(settings) {
     document.addEventListener(
       'pointermove',
       (e) => {
-        const el = e.target.closest?.('[data-tilt]');
+        const el = e.target.closest?.('[data-tilt]:not(html)'); // <html data-tilt> is the on/off setting, not a tilting element
         if (tiltEl && tiltEl !== el) resetTilt(tiltEl);
         tiltEl = el;
         if (!el || document.documentElement.dataset.tilt !== 'on') return;

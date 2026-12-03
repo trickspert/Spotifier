@@ -6,6 +6,7 @@ package main
 
 import (
 	"embed"
+	"io"
 	"io/fs"
 	"mime"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -62,6 +64,10 @@ func main() {
 			w.WriteHeader(204)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/__deezer/") {
+			deezer(w, r)
+			return
+		}
 		if r.URL.Path == "/__spotifier" {
 			w.Write([]byte("spotifier"))
 			return
@@ -84,6 +90,28 @@ func main() {
 		time.Sleep(5 * time.Second)
 	}
 	logf("window closed, exiting")
+}
+
+// deezer passes song-radio lookups (similar artists) to Deezer's public API, which
+// doesn't allow web pages to call it directly. Only these two read-only lookups are allowed.
+var deezerPath = regexp.MustCompile(`^(search/artist|artist/[0-9]+/related)$`)
+var deezerClient = &http.Client{Timeout: 6 * time.Second}
+
+func deezer(w http.ResponseWriter, r *http.Request) {
+	p := strings.TrimPrefix(r.URL.Path, "/__deezer/")
+	if !deezerPath.MatchString(p) {
+		http.NotFound(w, r)
+		return
+	}
+	resp, err := deezerClient.Get("https://api.deezer.com/" + p + "?" + r.URL.RawQuery)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, io.LimitReader(resp.Body, 1<<20))
 }
 
 func isSpotifier(port string) bool {

@@ -21,11 +21,29 @@
     <div class="dock">
       <div class="mini lg" data-act="open-player" role="button" tabindex="0" aria-label="Open player">
         <img class="np-art mini-art" alt="" />
+        <span class="eq pc" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="mini-meta"><b class="np-name">Nothing playing</b><span class="np-artist-small">Pick a song to start</span></span>
         <button class="icon-btn mini-prev" data-act="prev" aria-label="Previous" data-icon="prev"></button>
         <button class="icon-btn play-toggle" data-act="toggle" aria-label="Play"></button>
         <button class="icon-btn" data-act="next" aria-label="Next" data-icon="forward"></button>
         <span class="mini-line"><i></i></span>
+        <!-- PC only: centered player with a scrubber, and like / lyrics / volume on the right -->
+        <div class="mini-center pc" data-act="noop">
+          <div class="mini-buttons">
+            <button class="icon-btn ic-sm" data-act="shuffle" aria-label="Shuffle" title="Shuffle" data-icon="shuffle"></button>
+            <button class="icon-btn" data-act="prev" aria-label="Previous" title="Previous" data-icon="prev"></button>
+            <button class="icon-btn play-toggle pc-play" data-act="toggle" aria-label="Play" title="Play / pause (Space)"></button>
+            <button class="icon-btn" data-act="next" aria-label="Next" title="Next" data-icon="next"></button>
+            <button class="icon-btn ic-sm" data-act="repeat" aria-label="Repeat" title="Repeat" data-icon="repeat"></button>
+          </div>
+          <div class="mini-scrub"><span class="t-pos">0:00</span><div class="range progress" role="slider" aria-label="Seek" tabindex="0"><div class="range-fill"></div><div class="range-thumb"></div></div><span class="t-left">-0:00</span></div>
+        </div>
+        <div class="mini-right pc" data-act="noop">
+          <button class="icon-btn ic-sm save-btn" data-act="save" aria-label="Save to Liked Songs" title="Like" data-icon="heartOutline"></button>
+          <button class="icon-btn ic-sm" data-act="immersive" aria-label="Lyrics" title="Lyrics" data-icon="lyrics"></button>
+          <button class="icon-btn ic-sm" data-act="mute" aria-label="Mute" title="Mute" data-icon="volume"></button>
+          <div class="range volume" role="slider" aria-label="Volume" tabindex="0"><div class="range-fill"></div><div class="range-thumb"></div></div>
+        </div>
       </div>
       <div class="dock-row">
         <a href="#/home" class="brand" aria-label="Spotifier home"><img src="/favicon.svg" alt="" /><b>Spotifier</b></a>
@@ -35,6 +53,7 @@
           <a href="#/library" data-tab="library"><span data-icon="grid"></span><b>Library</b></a>
           <a href="#/liked" data-tab="liked"><span data-icon="heartOutline"></span><b>Liked</b></a>
           <a href="#/settings" data-tab="settings"><span data-icon="user"></span><b>You</b></a>
+          <div class="side-section pc"><span class="side-head">Playlists</span><div id="side-list"></div></div>
         </nav>
         <a href="#/search" class="circle lg search-bubble" data-tab="search" aria-label="Search"><span data-icon="search"></span><b class="side-label">Search</b></a>
       </div>
@@ -98,10 +117,11 @@
 
     <!-- Full screen lyrics -->
     <div class="immersive" id="immersive" aria-hidden="true">
-      <div class="art-frame big" aria-hidden="true">
+      <div class="art-frame big" aria-hidden="true" data-tilt="14">
         <div class="art-melt"><canvas class="melt"></canvas></div>
-        <div class="art-inner"><img class="np-art" alt="" /></div>
+        <div class="art-inner"><img class="np-art" alt="" /><i class="art-glare"></i></div>
       </div>
+      <div class="imm-caption" aria-hidden="true"><b class="np-name"></b><span class="np-artist-small"></span></div>
       <header class="imm-head lg">
         <img class="np-art imm-thumb" alt="" />
         <span class="imm-meta"><b class="np-name">Nothing playing</b><span class="np-artist-small"></span></span>

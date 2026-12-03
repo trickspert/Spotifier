@@ -996,3 +996,138 @@ button.set-row:active, label.set-row:active { background: var(--hover); }
 .setup summary { cursor: pointer; color: var(--text-2); font-size: 14px; list-style: none; }
 .setup summary::before { content: '›'; display: inline-block; margin-right: 8px; transition: rotate 0.3s var(--spring); }
 .setup[open] summary::before { rotate: 90deg; }
+
+/* ============================================================
+   PC polish (Apple Music feel): tighter layout, real player bar, sidebar playlists, small touches
+   ============================================================ */
+.pc { display: none !important; }
+.date-kicker { display: block; margin: 6px 0 -2px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--l1, var(--c1)) 70%, white); }
+@media (min-width: 1000px) {
+  .pc { display: revert !important; }
+  .side-section.pc, .mini-right.pc { display: flex !important; }
+  .mini-center.pc { display: grid !important; }
+  .mini .eq.pc { display: flex !important; }
+
+  /* sidebar */
+  .tabbar { overflow: hidden; }
+  .side-section { flex-direction: column; min-height: 0; flex: 1; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--hair); }
+  .side-head { padding: 0 16px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+  #side-list { overflow-y: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px 6px;
+    -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+  .side-item { display: flex; align-items: center; gap: 11px; height: 44px; padding: 0 10px; border-radius: 13px; color: var(--text-2); text-decoration: none; font-size: 14px; font-weight: 550; transition: background-color 0.2s, color 0.2s, translate 0.35s var(--spring); }
+  .side-item img, .side-ph { width: 30px; height: 30px; flex: none; border-radius: 8px; object-fit: cover; background: var(--hover); box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.5); }
+  .side-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-item:hover { background: rgb(var(--fill-rgb) / 0.08); color: var(--text); translate: 2px 0; }
+  .side-item.on { background: rgb(var(--fill-rgb) / 0.12); color: var(--text); }
+  .side-empty { padding: 4px 16px; font-size: 13px; color: var(--text-3); }
+
+  /* bottom player bar: song on the left, player in the middle, like/lyrics/volume on the right */
+  .mini > .play-toggle, .mini > [data-act='next'], .mini > .mini-prev, .mini > .mini-line { display: none !important; }
+  .mini { gap: 14px; padding: 0 18px 0 12px; }
+  .mini-art { box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--l1, var(--c1)) 75%, transparent); transition: box-shadow 0.8s; }
+  .mini-meta { flex: 0 1 calc(50% - 330px); }
+  .mini .eq { width: 14px; height: 14px; color: var(--l1, var(--c1)); opacity: 0; transition: opacity 0.4s; order: 2; flex: none; }
+  .is-playing .mini .eq { opacity: 1; }
+  .mini-art { order: 0; } .mini-meta { order: 1; }
+  .mini-center { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(520px, 40%); gap: 2px; }
+  .mini-buttons { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .mini-center .icon-btn { position: static; translate: none; width: 38px; height: 38px; }
+  .mini-center .icon-btn svg { width: 22px; height: 22px; }
+  .mini .ic-sm svg { width: 18px !important; height: 18px !important; }
+  .mini .ic-sm { color: var(--text-2); }
+  .mini .ic-sm.on { color: var(--l1, var(--c1)); }
+  .mini-center .pc-play { width: 40px; height: 40px; border-radius: 50%; background: var(--text); color: #0e0e13; box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.5); }
+  [data-mode='light'] .mini-center .pc-play { color: #fff; }
+  .mini-center .pc-play svg { width: 20px !important; height: 20px !important; }
+  .mini-scrub { display: flex; align-items: center; gap: 10px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-3); }
+  .mini-scrub .t-pos { min-width: 34px; text-align: right; }
+  .mini-scrub .t-left { min-width: 34px; }
+  .mini .range { height: 14px; }
+  .mini .range::before, .mini .range-fill { height: 4px; }
+  .mini .range:hover::before, .mini .range:hover .range-fill, .mini .range.drag::before, .mini .range.drag .range-fill { height: 6px; }
+  .mini .range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; opacity: 0; scale: 0.5; transition: opacity 0.2s, scale 0.3s var(--spring); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  .mini .range:hover .range-thumb, .mini .range.drag .range-thumb { opacity: 1; scale: 1; }
+  .mini-right { margin-left: auto; align-items: center; gap: 2px; width: 240px; justify-content: flex-end; }
+  .mini-right .icon-btn { width: 34px; height: 34px; }
+  .mini-right .volume { width: 96px; margin-left: 4px; }
+  .mini-right .save-btn.on { color: #ff4d5e; }
+
+  /* content uses the width: grids instead of long rows */
+  .hero-row, .square-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); overflow: visible; scroll-snap-type: none; }
+  .hero-card { width: auto; }
+  .sq, .sq img { width: 100%; }
+  .sq img { height: auto; aspect-ratio: 1; }
+  .list.rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+  .list.rows .row { border-radius: 16px; padding: 8px; background: rgb(var(--fill-rgb) / 0.04); border: 0; }
+  .list.rows .row img { width: 56px; height: 56px; }
+  .page-title { margin-top: 2px; }
+}
+/* hover: a play badge on cards, like Apple Music */
+@media (hover: hover) and (pointer: fine) and (min-width: 1000px) {
+  .hero-card::before {
+    content: ''; position: absolute; right: 14px; bottom: 14px; z-index: 3; width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.94) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5.5v13l11-6.5z' fill='%230e0e13'/%3E%3C/svg%3E") 55% 50% / 20px no-repeat;
+    box-shadow: 0 8px 20px -6px rgba(0, 0, 0, 0.6); opacity: 0; translate: 0 8px; scale: 0.8; transition: opacity 0.25s, translate 0.4s var(--spring), scale 0.4s var(--spring);
+  }
+  .hero-card:hover::before { opacity: 1; translate: 0 0; scale: 1; }
+  .mini-center .pc-play:hover { scale: 1.08; }
+}
+@media (min-width: 1000px) { .mini.lg:active { scale: 1; } }
+@media (min-width: 1000px) {
+  .mini > * { order: 5; }
+  .mini > .mini-art { order: 0; } .mini > .mini-meta { order: 1; } .mini > .eq { order: 2; } .mini > .mini-right { order: 3; }
+  .mini-meta { flex: 0 1 auto; max-width: calc(50% - 360px); }
+  .hero-row { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1000px) {
+  .hero-card::before { inset: auto 14px 14px auto; }
+}
+
+/* ============================================================
+   Full-screen lyrics on a PC: a straight cover with the song under it on the left,
+   lyrics on the right. When you stop moving the mouse, everything else fades away.
+   ============================================================ */
+.imm-caption { display: none; }
+@media (min-width: 900px) {
+  .immersive { --art: min(30vw, 46vh); --col: 46vw; padding: 0; }
+  .immersive .art-frame.big {
+    position: absolute; z-index: 2; inset: auto; left: calc(var(--col) / 2 - var(--art) / 2 + 2vw); top: calc(50% - var(--art) / 2 - 70px);
+    width: var(--art); height: var(--art); display: block;
+  }
+  .immersive .art-frame.big .art-inner {
+    border-radius: 18px; overflow: hidden; -webkit-mask-image: none; mask-image: none;
+    box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.75), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--hov, 1));
+    transition: transform 0.7s var(--spring-soft), box-shadow 0.5s;
+  }
+  .immersive .art-frame.big.tilting { --hov: 1.02; }
+  .immersive .art-frame.big.tilting .art-inner { transition: transform 0.12s linear, box-shadow 0.5s; }
+  /* light catches the glass as it tilts */
+  .art-glare { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s;
+    background: radial-gradient(120% 80% at calc(50% - var(--ry, 0deg) * 6) calc(50% + var(--rx, 0deg) * 6), rgba(255, 255, 255, 0.22), transparent 55%); }
+  .immersive .art-frame.big.tilting .art-glare { opacity: 1; }
+  .immersive .art-frame.big .art-melt { display: none; }
+
+  .imm-caption {
+    display: flex; flex-direction: column; gap: 4px; position: absolute; z-index: 2; text-align: center;
+    left: calc(var(--col) / 2 - var(--art) / 2 + 2vw); width: var(--art); top: calc(50% + var(--art) / 2 - 70px + 26px);
+  }
+  .imm-caption b { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .imm-caption span { font-size: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* controls sit under the song, as a simple strip without a box */
+  .immersive .imm-controls {
+    left: calc(var(--col) / 2 - var(--art) / 2 + 2vw - 20px); right: auto; width: calc(var(--art) + 40px); bottom: auto;
+    top: calc(50% + var(--art) / 2 - 70px + 92px); padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .immersive .imm-controls::before, .immersive .imm-controls::after { display: none; }
+  /* top bar: only the small buttons, top right */
+  .immersive .imm-head { left: auto; right: 22px; top: calc(var(--sat) + 18px); width: auto; padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .immersive .imm-head::before, .immersive .imm-head::after, .immersive .imm-head .imm-thumb, .immersive .imm-head .imm-meta { display: none; }
+
+  .immersive .lyrics-box.big { left: var(--col); right: 6vw; }
+
+  /* idle: only the cover, the song and the lyrics stay */
+  .immersive.calm { cursor: none; }
+  .immersive .imm-head, .immersive .imm-controls { transition: opacity 0.6s var(--ease), translate 0.6s var(--ease); }
+}
