@@ -1,5 +1,6 @@
-# Publishes the Spotifier website to GitHub Pages.
-# One-time setup: repository Settings → Pages → Source: "GitHub Actions".
+# Publishes the Spotifier website to GitHub Pages:
+#   /      the landing page (site/)
+#   /app/  the Spotifier web app
 name: Website
 on:
   push:
@@ -20,9 +21,13 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
-        env: { SITE_BASE: '/${{ github.event.repository.name }}/' }
-      - run: cp dist/index.html dist/404.html
+        env: { SITE_BASE: '/${{ github.event.repository.name }}/app/' }
+      - name: Put the landing page and the app together
+        run: |
+          mkdir -p _site
+          cp -r site/. _site/
+          cp -r dist _site/app
       - uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
+        with: { path: _site }
       - id: deploy
         uses: actions/deploy-pages@v4

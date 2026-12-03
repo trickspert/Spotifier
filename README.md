@@ -57,11 +57,11 @@ The window runs on Microsoft Edge's engine (built into Windows), which has the c
 
 To build it yourself: `npm run desktop:exe` (needs Go), which creates `desktop/Spotifier.exe`. Optional: set `VITE_SPOTIFY_CLIENT_ID=<your id>` while building to put your Client ID inside the .exe.
 
-## 2d. Website (GitHub Pages)
+## 2d. Website
 
-1. On GitHub open the repository's **Settings → Pages** and set **Source** to **GitHub Actions**. Every push then publishes the site to `https://<your-username>.github.io/Spotifier/`.
-2. In your Spotify app's settings add that exact address (with the slash at the end) as another **Redirect URI**.
-3. Open the address in Chrome, Edge or Safari. In Chrome or Edge you can also press **Install** in the address bar so it opens like an app.
+The project website is at **https://trickspert.github.io/Spotifier/**, with downloads and a guide. The web version of the app is at **https://trickspert.github.io/Spotifier/app/**. To use the web app, add that exact address (with the slash at the end) as another Redirect URI in your Spotify app.
+
+Every push to the main branch republishes the site (the landing page is in `site/`, see `.github/workflows/pages.yml`).
 
 ## Tips
 
