@@ -9,10 +9,13 @@ import { initFX, paintMelt } from './fx.js';
 import { initLens } from './lens.js';
 import { DemoPlayer, SpotifyPlayer } from './player.js';
 import { LyricsView, getLyrics, clearLyricsCache } from './lyrics.js';
-import { Spotify, normTrack, bestImage, playlistEntryTrack, setImageSize } from './api.js';
+import { Spotify, api, normTrack, bestImage, playlistEntryTrack, setImageSize } from './api.js';
 import { getArtistInfo, clearArtistCache, compactNumber } from './artist.js';
 const mixer = () => import('./mixer.js'); // loaded the first time you make a mix
 const localai = () => import('./localai.js');
+import { initTabDrag } from './tabdrag.js';
+import { LocalPlayer, addFiles, listLocal, removeLocal, kv } from './local.js';
+const wrappedMod = () => import('./wrapped.js');
 import { Mixer as DjMixer, MIX_PRESETS, mixCurves, mixTiming } from './mix.js'; // on-device AI, loaded only if you turn it on
 import { handleCallback, isLoggedIn, login, logout, getClientId, setClientId, redirectUri, redirectLooksValid } from './auth.js';
 import { demoTracks, demoPlaylists } from './demo.js';
@@ -58,6 +61,17 @@ function hydrateIcons(root = document) {
 
 // ---------- theme & effects ----------
 const fx = initFX(S.settings);
+let photoUrl = null;
+async function applyPhoto() {
+  const el = $('#photo-bg');
+  let blob = null;
+  if (S.settings.bgPhoto) blob = await kv.get('bgPhoto').catch(() => null);
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoUrl = blob ? URL.createObjectURL(blob) : null;
+  el.style.backgroundImage = photoUrl ? `url(${photoUrl})` : '';
+  document.documentElement.toggleAttribute('data-photo', !!photoUrl);
+}
+
 function theme() {
   const st = S.settings;
   const { aurora } = applyTheme(st, S.palette);
@@ -158,13 +172,42 @@ for (const el of $$('.progress'))
     onCommit: (v) => S.player.seek(v * S.player.state.duration),
   });
 for (const el of $$('.volume')) makeRange(el, { kind: 'volume', onInput: (v) => S.player.setVolume(v), onCommit: (v) => S.player.setVolume(v) });
+// scroll the mouse wheel over a volume slider to change the volume
+for (const el of $$('.volume'))
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      S.player?.setVolume(clamp((S.player.state.volume ?? 0.7) - Math.sign(e.deltaY) * 0.05, 0, 1));
+    },
+    { passive: false },
+  );
 
 // ---------- player wiring ----------
+let mainPlayer = null; // Spotify (or the demo)
+let localPlayer = null; // your own files
 function wirePlayer(p) {
   S.player = p;
+  mainPlayer = p;
   p.addEventListener('change', onPlayerChange);
   p.addEventListener('error', (e) => toast(e.detail, 'error', 6500));
   p.addEventListener('ready', () => toast(isNative ? 'Ready to play right here in Spotifier.' : 'Browser player connected. Pick a song to play here.', 'ok'));
+  onPlayerChange();
+}
+
+function getLocalPlayer() {
+  if (!localPlayer) {
+    localPlayer = new LocalPlayer();
+    localPlayer.addEventListener('change', onPlayerChange);
+    localPlayer.addEventListener('error', (e) => toast(e.detail, 'error'));
+  }
+  return localPlayer;
+}
+/** Switches between Spotify and your own files (the other one pauses). */
+function usePlayer(p) {
+  if (!p || S.player === p) return;
+  if (S.player && !S.player.state.paused) S.player.toggle();
+  S.player = p;
   onPlayerChange();
 }
 
@@ -211,8 +254,34 @@ function onPlayerChange() {
 
 // Android: while music plays inside Spotifier, show the "now playing" notification
 // (it also keeps the app alive in the background). Hidden after 5 minutes on pause.
+let msReady = false;
+function webMediaSession() {
+  if (isNative || !('mediaSession' in navigator) || !S.player) return;
+  const s = S.player.state;
+  const t = s.track;
+  if (!msReady) {
+    msReady = true;
+    const on = (a, f) => {
+      try {
+        navigator.mediaSession.setActionHandler(a, f);
+      } catch {
+        /* not supported */
+      }
+    };
+    on('play', () => S.player.state.paused && S.player.toggle());
+    on('pause', () => !S.player.state.paused && S.player.toggle());
+    on('nexttrack', () => S.player.next());
+    on('previoustrack', () => S.player.prev());
+    on('seekto', (d) => S.player.seek(d.seekTime * 1000));
+  }
+  if (t && changed('msTrack', t.id))
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: t.artists, album: t.album, artwork: t.image ? [{ src: t.image, sizes: '640x640' }] : [] });
+  navigator.mediaSession.playbackState = !t ? 'none' : s.paused ? 'paused' : 'playing';
+}
+
 let pausedAt = 0;
 function syncNowPlaying() {
+  webMediaSession();
   if (!isNative || !S.player) return;
   const s = S.player.state;
   if (!S.player.sdkActive || !s.track) return hideNowPlaying();
@@ -298,17 +367,20 @@ async function onTrack(t) {
 function renderSideList() {
   const box = $('#side-list');
   if (!box) return;
+  const sq = ($('#side-filter')?.value || '').trim().toLowerCase();
   const here = location.hash.match(/^#\/playlist\/([^/?]+)/)?.[1];
   box.innerHTML =
     (S.playlists || [])
-      .slice(0, 40)
+      .filter((p) => !sq || p.name.toLowerCase().includes(sq))
+      .slice(0, sq ? 300 : 80)
       .map(
         (p) => `<a class="side-item ${p.id === here ? 'on' : ''}" href="#/playlist/${esc(p.id)}" title="${esc(p.name)}">
           ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy" />` : '<i class="side-ph"></i>'}<span>${esc(p.name)}</span></a>`,
       )
-      .join('') || '<p class="side-empty">Your playlists show up here</p>';
+      .join('') || `<p class="side-empty">${sq ? 'No matches' : 'Your playlists show up here'}</p>`;
 }
 addEventListener('hashchange', renderSideList);
+$('#side-filter')?.addEventListener('input', renderSideList);
 
 function markPlayingRows() {
   $$('[data-tid]').forEach((row) => row.classList.toggle('playing', row.dataset.tid === S.trackId));
@@ -338,6 +410,7 @@ function renderSaved() {
 
 async function toggleSave() {
   const t = S.player.state.track;
+  if (t?.local) return toast('Songs from your files can’t be saved to Spotify.');
   if (!t) return toast('Play something first.');
   const next = !S.saved;
   if (isDemo()) next ? S.demoSaved.add(t.id) : S.demoSaved.delete(t.id);
@@ -450,6 +523,11 @@ async function loadAbout() {
   const t = S.player?.state.track;
   const body = $('#about-body');
   if (!t || S.settings.showArtist === false || aboutFor === t.id) return;
+  if (t.local) {
+    body.innerHTML = '<p class="muted">This song is from your files.</p>';
+    aboutFor = t.id;
+    return;
+  }
   aboutFor = t.id;
   const refs = t.artistRefs?.length ? t.artistRefs : [{ id: null, name: t.artistList?.[0] || t.artists }];
   body.innerHTML = '<div class="about-skeleton"></div>';
@@ -475,7 +553,9 @@ async function loadAbout() {
 }
 
 // ---------- rows & cards ----------
+const trackCache = new Map(); // id -> track, for the song menu
 function trackRow(t, i, { attr = 'data-ci', art = true, num = false } = {}) {
+  trackCache.set(t.id, t);
   return `<button class="row" ${attr}="${i}" data-tid="${esc(t.id)}">
     ${num ? `<span class="row-num">${i + 1}</span>` : ''}
     ${art ? `<img src="${esc(t.image || PLACEHOLDER)}" alt="" loading="lazy" />` : ''}
@@ -486,6 +566,15 @@ function trackRow(t, i, { attr = 'data-ci', art = true, num = false } = {}) {
 
 // ---------- playing things ----------
 function playFrom(tracks, index, contextUri, contextName) {
+  if (tracks[index]?.local) {
+    const mine = tracks.filter((t) => t.local);
+    const lp = getLocalPlayer();
+    usePlayer(lp);
+    S.context = contextName || 'Your files';
+    $('.np-context').textContent = S.context;
+    return lp.play({ tracks: mine, index: mine.indexOf(tracks[index]) });
+  }
+  if (S.player?.mode === 'local') usePlayer(mainPlayer);
   const p = S.player;
   if (contextName) {
     S.context = contextName;
@@ -518,7 +607,16 @@ async function loadLibrary() {
     S.playlists = demoPlaylists().map((p) => ({ id: p.id, name: p.name, image: p.image, owner: p.owner, count: p.tracks.length }));
     S.recent = demoTracks();
   } else {
-    const [pl, rec] = await Promise.allSettled([Spotify.playlists(), Spotify.recent()]);
+    const allPlaylists = async () => {
+      const items = [];
+      for (let off = 0; off < 2000; off += 50) {
+        const r = await api(`/me/playlists?limit=50&offset=${off}`);
+        items.push(...(r?.items || []));
+        if (!r?.next) break;
+      }
+      return { items };
+    };
+    const [pl, rec] = await Promise.allSettled([allPlaylists(), Spotify.recent()]);
     if (pl.status === 'fulfilled')
       S.playlists = (pl.value?.items || []).filter(Boolean).map((p) => ({
         id: p.id,
@@ -526,6 +624,7 @@ async function loadLibrary() {
         name: p.name,
         image: bestImage(p.images, 300),
         owner: p.owner?.display_name,
+        ownerId: p.owner?.id,
         count: p.tracks?.total ?? p.items?.total,
       }));
     if (rec.status === 'fulfilled') {
@@ -610,6 +709,8 @@ async function render(scrollTop = false) {
   if (r.name === 'search') return renderSearch();
   if (r.name === 'settings') return renderSettingsPage();
   if (r.name === 'mix') return renderMix();
+  if (r.name === 'local') return renderLocal();
+  if (r.name === 'wrapped') return renderWrapped();
   if (['liked', 'playlist', 'album'].includes(r.name)) return renderCollection(r.name, r.id, my);
   return renderHome();
 }
@@ -632,8 +733,22 @@ function placeTabPill() {
   }
 }
 addEventListener('resize', placeTabPill);
+initTabDrag({
+  bar: $('.tabbar'),
+  pill: $('.tab-pill'),
+  vertical: () => matchMedia('(min-width: 1000px)').matches,
+  enabled: () => S.settings.liquidDrag !== false,
+  onPick: (tab) => {
+    const href = tab.getAttribute('href');
+    if (location.hash === href) placeTabPill();
+    else location.hash = href;
+    haptic();
+  },
+  onCancel: placeTabPill,
+});
 
 function renderHome() {
+  S.recent.forEach((t) => trackCache.set(t.id, t));
   const first = S.me?.display_name?.split(' ')[0];
   const avatar = S.me?.images?.length ? bestImage(S.me.images, 120) : '';
   const chip = S.chip;
@@ -663,9 +778,10 @@ function renderHome() {
             .join('')}</div>`
         : ''
     }
-    ${chip === 'all' ? `<a class="mix-card lg" href="#/mix"><span class="mix-orb">${icons.sparkle}</span><span><b>Make a mix</b><small>Describe a vibe, get a playlist</small></span>${icons.chevronRight}</a>` : ''}
+    ${chip === 'all' && S.settings.homeWrapped !== false ? `<a class="mix-card lg wr-entry" href="#/wrapped"><span class="mix-orb">${icons.music}</span><span><b>Your Wrapped</b><small>Your top artists and songs, any time</small></span>${icons.chevronRight}</a>` : ''}
+    ${chip === 'all' && S.settings.homeMix !== false ? `<a class="mix-card lg" href="#/mix"><span class="mix-orb">${icons.sparkle}</span><span><b>Make a mix</b><small>Describe a vibe, get a playlist</small></span>${icons.chevronRight}</a>` : ''}
     ${
-      chip !== 'playlists' && S.recent.length
+      chip !== 'playlists' && S.recent.length && (chip === 'recent' || S.settings.homeJump !== false)
         ? `<h2 class="section">Jump back in</h2>
           <div class="hero-row">${S.recent
             .slice(0, 10)
@@ -679,7 +795,7 @@ function renderHome() {
         : ''
     }
     ${
-      chip !== 'recent'
+      chip !== 'recent' && (chip === 'playlists' || S.settings.homePlaylists !== false)
         ? `<h2 class="section">Your playlists</h2>
           <div class="square-row">${
             S.playlists
@@ -699,17 +815,132 @@ function renderHome() {
 function renderLibrary() {
   setView(`
     <h1 class="title page-title">Library</h1>
-    <button class="quick lg wide" data-open-liked><span class="liked-art">${icons.heart}</span><span><b>Liked Songs</b><small>${isDemo() ? 'Songs you save in the demo' : 'Your saved songs'}</small></span></button>
-    <h2 class="section">Playlists</h2>
-    <div class="list rows">${
-      S.playlists
-        .map(
-          (p) => `<button class="row" data-open-playlist="${esc(p.id)}">
+    <div class="lib-cards">
+      <button class="quick lg wide" data-open-liked><span class="liked-art">${icons.heart}</span><span><b>Liked Songs</b><small>${isDemo() ? 'Songs you save in the demo' : 'Your saved songs'}</small></span></button>
+      <a class="quick lg wide" href="#/local"><span class="liked-art files-art">${icons.music}</span><span><b>Your files</b><small>Songs from your phone or PC</small></span></a>
+      <a class="quick lg wide" href="#/wrapped"><span class="liked-art wr-art">${icons.sparkle}</span><span><b>Wrapped</b><small>Your top artists and songs</small></span></a>
+    </div>
+    <div class="lib-bar">
+      <label class="search-field lg"><span data-icon="search"></span><input id="lib-filter" type="search" placeholder="Search your ${S.playlists.length || ''} playlists" autocomplete="off" value="${esc(S.libQuery || '')}" /></label>
+      <div class="seg lg" role="group">${[['recent', 'Recent'], ['az', 'A–Z'], ['owner', 'Creator']]
+        .map(([v, l]) => `<button data-seg="libSort" data-val="${v}" class="${(S.settings.libSort || 'recent') === v ? 'on' : ''}">${l}</button>`)
+        .join('')}</div>
+      <button class="circle lg" data-act="lib-view" aria-label="Switch between list and grid" title="List or grid">${S.settings.libView === 'grid' ? icons.queue : icons.grid}</button>
+    </div>
+    <div id="lib-list"></div>`);
+  $('#lib-filter').addEventListener('input', (e) => {
+    S.libQuery = e.target.value;
+    drawLibList();
+  });
+  drawLibList();
+}
+function drawLibList() {
+  const box = $('#lib-list');
+  if (!box) return;
+  const q = (S.libQuery || '').trim().toLowerCase();
+  let list = S.playlists.filter((p) => !q || `${p.name} ${p.owner || ''}`.toLowerCase().includes(q));
+  const sort = S.settings.libSort || 'recent';
+  if (sort === 'az') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === 'owner') list = [...list].sort((a, b) => (a.owner || '').localeCompare(b.owner || '') || a.name.localeCompare(b.name));
+  const head = `<h2 class="section">Playlists <small class="count">${list.length}${q ? ` of ${S.playlists.length}` : ''}</small></h2>`;
+  if (!list.length) return (box.innerHTML = head + `<p class="muted pad">${q ? 'No playlists match that.' : 'No playlists yet.'}</p>`);
+  box.innerHTML =
+    head +
+    (S.settings.libView === 'grid'
+      ? `<div class="lib-grid">${list
+          .map((p) => `<button class="sq" data-open-playlist="${esc(p.id)}" data-tilt="8"><img src="${esc(p.image || PLACEHOLDER)}" alt="" loading="lazy" /><b>${esc(p.name)}</b><span>${esc(p.owner || '')}</span></button>`)
+          .join('')}</div>`
+      : `<div class="list rows">${list
+          .map(
+            (p) => `<button class="row" data-open-playlist="${esc(p.id)}">
             <img src="${esc(p.image || PLACEHOLDER)}" alt="" loading="lazy" />
             <span class="row-meta"><b>${esc(p.name)}</b><span>${esc(p.owner || '')}${p.count != null ? ` · ${p.count} songs` : ''}</span></span></button>`,
-        )
-        .join('') || '<p class="muted pad">No playlists yet.</p>'
-    }</div>`);
+          )
+          .join('')}</div>`);
+}
+
+// ---------- your own songs ----------
+async function renderLocal() {
+  setView(`
+    <button class="circle lg back-fab" data-act="back" aria-label="Back" data-icon="back"></button>
+    <h1 class="title page-title">Your files</h1>
+    <p class="muted">Songs from your ${isNative ? 'phone' : 'computer'}. They stay on this device, and lyrics still work when the file has the song's name and artist.</p>
+    <div class="coll-actions local-actions">
+      <label class="pill-white file-btn">${icons.music}<span>Add songs</span><input type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple data-add-files hidden /></label>
+      <button class="circle lg" data-act="local-shuffle" aria-label="Shuffle your files" title="Shuffle">${icons.shuffle}</button>
+    </div>
+    ${isNative ? '' : '<p class="fine">Tip: you can also drop audio files anywhere on the window.</p>'}
+    <div id="local-list"><div class="loader"><i></i><i></i><i></i></div></div>`);
+  try {
+    S.localTracks = await listLocal();
+  } catch {
+    S.localTracks = [];
+  }
+  const box = $('#local-list');
+  if (!box) return;
+  box.innerHTML = S.localTracks.length
+    ? `<div class="list rows">${S.localTracks.map((t, i) => trackRow(t, i, { attr: 'data-li' })).join('')}</div>`
+    : '<p class="muted pad">No songs yet. Press “Add songs” and pick audio files (MP3, M4A, FLAC, WAV, OGG).</p>';
+  markPlayingRows();
+}
+async function importFiles(files) {
+  const list = [...(files || [])];
+  if (!list.length) return;
+  toast(`Adding ${list.length} file${list.length > 1 ? 's' : ''}…`);
+  const n = await addFiles(list).catch(() => 0);
+  toast(n ? `Added ${n} song${n > 1 ? 's' : ''} to Your files` : 'Those files aren’t songs Spotifier can play.', n ? 'ok' : 'warn');
+  if (route().name === 'local') renderLocal();
+  else if (n) location.hash = '#/local';
+}
+// drop audio files anywhere on the window (PC)
+addEventListener('dragover', (e) => {
+  if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file')) e.preventDefault();
+});
+addEventListener('drop', (e) => {
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(f.name));
+  if (!files.length) return;
+  e.preventDefault();
+  importFiles(files);
+});
+
+// ---------- Wrapped ----------
+async function renderWrapped() {
+  const { RANGES, loadWrapped, wrappedHTML } = await wrappedMod();
+  const range = S.wrRange || 'medium_term';
+  setView(`
+    <button class="circle lg back-fab" data-act="back" aria-label="Back" data-icon="back"></button>
+    <div class="wr-head">
+      <h1 class="title page-title">Wrapped</h1>
+      <div class="chips lg" role="tablist">${Object.entries(RANGES)
+        .map(([k, l]) => `<button role="tab" data-wr-range="${k}" class="${range === k ? 'on' : ''}">${l}</button>`)
+        .join('')}</div>
+    </div>
+    <div class="wr-deck" id="wr-deck"><div class="wr-card"><div class="loader"><i></i><i></i><i></i></div></div></div>
+    <div class="wr-nav"><button class="circle lg" data-wr-step="-1" aria-label="Previous card" data-icon="back"></button><span class="wr-dots" id="wr-dots"></span><button class="circle lg" data-wr-step="1" aria-label="Next card" data-icon="chevronRight"></button></div>`);
+  const deck = $('#wr-deck');
+  try {
+    S.wrapped = await loadWrapped(range, isDemo() ? demoTracks() : null);
+  } catch (e) {
+    if (deck)
+      deck.innerHTML = `<div class="wr-card wr-empty"><h2>Couldn’t load your Wrapped</h2><p>${
+        e.status === 403 || e.status === 401 ? 'Spotify needs permission to see your top artists. Disconnect in You, then connect again.' : esc(e.message || 'Try again in a moment.')
+      }</p></div>`;
+    return;
+  }
+  if (!deck || route().name !== 'wrapped') return;
+  S.wrapped.tracks.forEach((t) => trackCache.set(t.id, t));
+  deck.innerHTML = wrappedHTML(S.wrapped, PLACEHOLDER);
+  const cards = [...deck.children];
+  const dots = $('#wr-dots');
+  dots.innerHTML = cards.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+  deck.addEventListener(
+    'scroll',
+    () => {
+      const i = Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth));
+      [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+    },
+    { passive: true },
+  );
 }
 
 function renderSearch() {
@@ -727,6 +958,26 @@ function renderSearch() {
   runSearch(S.query);
 }
 
+const RQ = 'spotifier.recentSearches';
+function recentSearches() {
+  try {
+    return JSON.parse(localStorage.getItem(RQ) || '[]');
+  } catch {
+    return [];
+  }
+}
+function rememberSearch(q) {
+  if (q.length < 2) return;
+  let list = recentSearches().filter((r) => r.toLowerCase() !== q.toLowerCase());
+  // typing "lil pe" then "lil peep" keeps only the finished search
+  if (list[0] && (q.toLowerCase().startsWith(list[0].toLowerCase()) || list[0].toLowerCase().startsWith(q.toLowerCase()))) list.shift();
+  list = [q, ...list].slice(0, 8);
+  try {
+    localStorage.setItem(RQ, JSON.stringify(list));
+  } catch {
+    /* private mode */
+  }
+}
 let searchReq = 0;
 async function runSearch(q) {
   S.query = q;
@@ -734,9 +985,13 @@ async function runSearch(q) {
   const out = $('#search-results');
   if (!out) return;
   if (!q) {
-    out.innerHTML = '<p class="muted pad">Find songs, artists, albums and playlists.</p>';
+    const recent = recentSearches();
+    out.innerHTML = recent.length
+      ? `<h2 class="section">Recent searches</h2><div class="chips-row recent-q">${recent.map((r) => `<button class="tag" data-q="${esc(r)}">${esc(r)}</button>`).join('')}<button class="text-btn" data-act="clear-recent-q">Clear</button></div>`
+      : '<p class="muted pad">Find songs, artists, albums and playlists.</p>';
     return;
   }
+  rememberSearch(q);
   out.innerHTML = '<div class="loader"><i></i><i></i><i></i></div>';
   let tracks = [], albums = [], playlists = [], artists = [];
   try {
@@ -1072,6 +1327,25 @@ function renderSettings() {
       ${seg('font', [['default', 'Default'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Mono']])}
       ${toggle('rowArt', 'Album art in song lists')}
     </section>
+    <section><h3>More</h3>
+      <p class="fine">Background photo</p>
+      <div class="photo-row">
+        <label class="pill file-btn">${s.bgPhoto ? 'Change photo' : 'Choose a photo'}<input type="file" accept="image/*" data-photo hidden /></label>
+        ${s.bgPhoto ? '<button class="pill" data-act="photo-remove">Remove</button>' : ''}
+      </div>
+      ${s.bgPhoto ? slider('photoBlur', 'Photo blur', 0, 40, 1, (v) => `${v}px`) + slider('photoDim', 'Photo dim', 0, 0.85, 0.01, (v) => `${Math.round(v * 100)}%`) : ''}
+      <p class="fine">Open the app on</p>
+      ${seg('startPage', [['home', 'Home'], ['library', 'Library'], ['liked', 'Liked'], ['search', 'Search']])}
+      <p class="fine">Home shows</p>
+      ${toggle('homeWrapped', 'Your Wrapped card')}
+      ${toggle('homeMix', 'Make a mix card')}
+      ${toggle('homeJump', 'Jump back in')}
+      ${toggle('homePlaylists', 'Your playlists')}
+      <p class="fine">Details</p>
+      ${toggle('liquidDrag', 'Drag the glass across the tabs')}
+      ${toggle('tabLabels', 'Labels under the tab icons')}
+      ${toggle('showDurations', 'Song lengths in lists')}
+    </section>
     <section><h3>Custom CSS</h3>
       <p class="fine">For full control, like Spicetify: anything you write here is applied on top of the app (and saved in your templates).</p>
       <textarea class="css-box" data-css spellcheck="false" placeholder=".title { letter-spacing: 0.02em; }\n.mini { border-radius: 12px; }">${esc(s.customCss || '')}</textarea>
@@ -1175,6 +1449,61 @@ const progressBar = (loaded, total) => {
   return `<div class="dl"><i style="width:${pct}%"></i></div><p class="fine">${total ? `${Math.round(loaded / 1e6)} of ${Math.round(total / 1e6)} MB` : 'Starting…'}</p>`;
 };
 
+// ---------- song menu (right-click on PC, press and hold on a phone) ----------
+function songMenu(t) {
+  S.menuTrack = t;
+  const sp = !t.local && t.uri?.startsWith('spotify:');
+  const row = (act, icon, label, extra = '') => `<button class="row" ${act} ${extra}><span class="row-icon">${icon}</span><span class="row-meta"><b>${label}</b></span></button>`;
+  showModal(`<div class="modal-card lg menu song-menu">
+    <div class="sm-head"><img src="${esc(t.image || PLACEHOLDER)}" alt="" /><span class="row-meta"><b>${esc(t.name)}</b><span>${esc(t.artists)}</span></span></div>
+    ${row('data-act="sm-next"', icons.queue, 'Play next')}
+    ${sp && !isDemo() ? row('data-act="sm-radio"', icons.sparkle, 'Start song radio') : ''}
+    ${sp && !isDemo() ? row('data-act="sm-like"', icons.heartOutline, 'Save to Liked Songs') : ''}
+    ${sp && !isDemo() ? row('data-act="sm-add"', icons.music, 'Add to playlist…') : ''}
+    ${sp && t.albumId ? row('data-act="sm-album"', icons.library, 'Go to album') : ''}
+    ${t.artistList?.[0] && !t.local ? row(`data-artist="${esc(t.artistList[0])}"`, icons.user, `More by ${esc(t.artistList[0])}`) : ''}
+    ${sp ? row(`data-copy="https://open.spotify.com/track/${esc(t.uri.split(':').pop())}"`, icons.link, 'Copy song link') : ''}
+    ${t.local ? row('data-act="sm-remove"', icons.close, 'Remove from Your files') : ''}
+    <button class="pill wide" data-act="close-modal">Close</button>
+  </div>`);
+}
+document.addEventListener('contextmenu', (e) => {
+  const el = e.target.closest('[data-tid]');
+  const t = el && trackCache.get(el.dataset.tid);
+  if (!t) return;
+  e.preventDefault();
+  songMenu(t);
+});
+let pressTimer = 0;
+let pressSwallow = 0;
+document.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') return;
+  const el = e.target.closest('[data-tid]');
+  const t = el && trackCache.get(el.dataset.tid);
+  if (!t) return;
+  const x = e.clientX, y = e.clientY;
+  const cancel = () => clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    pressSwallow = performance.now() + 700;
+    haptic('Medium');
+    songMenu(t);
+  }, 520);
+  const mv = (ev) => Math.hypot(ev.clientX - x, ev.clientY - y) > 10 && cancel();
+  el.addEventListener('pointermove', mv, { passive: true });
+  el.addEventListener('pointerup', cancel, { once: true });
+  el.addEventListener('pointercancel', cancel, { once: true });
+});
+document.addEventListener(
+  'click',
+  (e) => {
+    if (performance.now() < pressSwallow && e.target.closest('[data-tid]')) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  },
+  true,
+);
+
 // ---------- mix mode ----------
 function mixMenu() {
   const st = S.settings;
@@ -1226,7 +1555,29 @@ document.addEventListener('input', (e) => {
     refreshMixPanel();
   }
 });
-document.addEventListener('change', (e) => {
+document.addEventListener('change', async (e) => {
+  if (e.target.matches?.('[data-add-files]')) return importFiles(e.target.files);
+  if (e.target.matches?.('[data-photo]')) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * k);
+      cv.height = Math.round(bmp.height * k);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.86));
+      await kv.set('bgPhoto', blob);
+      updateSetting('bgPhoto', true);
+      applyPhoto();
+      renderSettings();
+      toast('Background photo set', 'ok');
+    } catch {
+      toast('Couldn’t use that image.', 'error');
+    }
+    return;
+  }
   if (e.target.matches?.('[data-mix-toggle]')) {
     updateSetting('mixMode', e.target.checked);
     toast(e.target.checked ? 'Mix mode on: songs will glide into each other' : 'Mix mode off');
@@ -1442,6 +1793,103 @@ const actions = {
   'close-player': closePlayer,
   'lyrics-timing': lyricTimingMenu,
   sleep: sleepMenu,
+  'sm-next': async () => {
+    const t = S.menuTrack;
+    closeModal();
+    const p = S.player;
+    if (t.local !== (p.mode === 'local')) return toast(t.local ? 'Play one of your files first to queue more of them.' : 'Switch back to Spotify songs to queue this.');
+    if (p.mode === 'local') return p.enqueue(t), toast('Playing next');
+    if (p.mode === 'demo') {
+      p.queue.splice(p.index + 1, 0, t);
+      p.set({ next: t });
+      return toast('Playing next');
+    }
+    try {
+      await api(`/me/player/queue?uri=${encodeURIComponent(t.uri)}`, { method: 'POST' });
+      toast('Playing next', 'ok');
+    } catch (e) {
+      toast(e.status === 404 ? 'Start playing something first, then add to the queue.' : e.message, 'error');
+    }
+  },
+  'sm-radio': () => {
+    closeModal();
+    playWithRadio([S.menuTrack], 0, 'Radio');
+  },
+  'sm-like': async () => {
+    closeModal();
+    try {
+      await Spotify.setSaved(S.menuTrack.uri, true);
+      toast('Saved to Liked Songs', 'ok');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  },
+  'sm-album': () => {
+    closeModal();
+    closePlayer?.();
+    location.hash = `#/album/${S.menuTrack.albumId}`;
+  },
+  'sm-remove': async () => {
+    closeModal();
+    await removeLocal(S.menuTrack.key);
+    toast('Removed from Your files');
+    if (route().name === 'local') renderLocal();
+  },
+  'sm-add': () => {
+    const mine = S.playlists.filter((p) => !p.ownerId || !S.me?.id || p.ownerId === S.me.id);
+    showModal(`<div class="modal-card lg menu">
+      <h2 class="title">Add to playlist</h2>
+      <label class="search-field lg"><span data-icon="search"></span><input id="add-filter" type="search" placeholder="Find a playlist" autocomplete="off" /></label>
+      <div class="list rows add-list">${mine
+        .map((p) => `<button class="row" data-add-to="${esc(p.id)}" data-name="${esc(p.name.toLowerCase())}"><img src="${esc(p.image || PLACEHOLDER)}" alt="" loading="lazy" /><span class="row-meta"><b>${esc(p.name)}</b></span></button>`)
+        .join('') || '<p class="muted pad">You don’t have playlists of your own yet.</p>'}</div>
+      <button class="pill wide" data-act="close-modal">Cancel</button>
+    </div>`);
+    $('#add-filter')?.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      $$('[data-add-to]').forEach((b) => (b.style.display = b.dataset.name.includes(q) ? '' : 'none'));
+    });
+  },
+  'clear-recent-q': () => {
+    try {
+      localStorage.removeItem(RQ);
+    } catch {
+      /* ignore */
+    }
+    runSearch('');
+  },
+  'lib-view': () => {
+    updateSetting('libView', S.settings.libView === 'grid' ? 'list' : 'grid');
+    renderLibrary();
+  },
+  'local-shuffle': () => {
+    if (!S.localTracks?.length) return toast('Add some songs first.');
+    getLocalPlayer().setShuffle(true);
+    playFrom(S.localTracks, Math.floor(Math.random() * S.localTracks.length), null, 'Your files');
+  },
+  'wrapped-save': async () => {
+    if (isDemo()) return toast('Connect Spotify to save playlists.');
+    const { RANGES } = await wrappedMod();
+    try {
+      const { saveMix } = await mixer();
+      await saveMix(`My Wrapped · ${RANGES[S.wrRange || 'medium_term']}`, S.wrapped.tracks);
+      toast('Saved to your playlists', 'ok');
+      loadLibrary();
+    } catch (e) {
+      toast(e.status === 403 ? 'Spotify needs permission to make playlists. Disconnect in You, then connect again.' : e.message, 'error');
+    }
+  },
+  'photo-remove': async () => {
+    await kv.del('bgPhoto').catch(() => {});
+    updateSetting('bgPhoto', false);
+    applyPhoto();
+    renderSettings();
+  },
+  shortcuts: () =>
+    showModal(`<div class="modal-card lg"><h2 class="title">Keyboard shortcuts</h2><div class="keys">${[
+      ['Space or K', 'Play / pause'], ['N / B', 'Next / previous song'], ['→ / ←', 'Forward / back 5 seconds'], ['M', 'Mute'],
+      ['L', 'Full-screen lyrics'], ['P', 'Now Playing'], ['/ or Ctrl+K', 'Search'], ['Esc', 'Close'], ['?', 'This list'],
+    ].map(([k, d]) => `<div><kbd>${k}</kbd><span>${d}</span></div>`).join('')}</div><div class="modal-actions"><button class="pill-white" data-act="close-modal">Got it</button></div></div>`),
   'template-save': () =>
     showModal(`<div class="modal-card lg">
       <h2 class="title">Save this look</h2>
@@ -1759,6 +2207,29 @@ document.addEventListener('click', (e) => {
     saveSettings(S.settings);
     return renderSettings();
   }
+  if ((el = t.closest('[data-li]'))) return playFrom(S.localTracks, Number(el.dataset.li), null, 'Your files');
+  if ((el = t.closest('[data-wr-play]'))) return playFrom(S.wrapped.tracks, Number(el.dataset.wrPlay), null, 'Your Wrapped');
+  if ((el = t.closest('[data-wr-range]'))) {
+    S.wrRange = el.dataset.wrRange;
+    return renderWrapped();
+  }
+  if ((el = t.closest('[data-wr-step]'))) {
+    const deck = $('#wr-deck');
+    return deck?.scrollBy({ left: Number(el.dataset.wrStep) * deck.clientWidth, behavior: 'smooth' });
+  }
+  if ((el = t.closest('[data-add-to]'))) {
+    const pl = S.playlists.find((p) => p.id === el.dataset.addTo);
+    closeModal();
+    api(`/playlists/${el.dataset.addTo}/items`, { method: 'POST', body: { uris: [S.menuTrack.uri] } })
+      .then(() => toast(`Added to ${pl?.name || 'playlist'}`, 'ok'))
+      .catch((e) => toast(e.status === 403 ? 'Spotify only lets you add songs to your own playlists.' : e.message, 'error'));
+    return;
+  }
+  if ((el = t.closest('[data-q]'))) {
+    const input = $('#search-input');
+    if (input) input.value = el.dataset.q;
+    return runSearch(el.dataset.q);
+  }
   if ((el = t.closest('[data-del-template]'))) {
     const list = loadTemplates();
     const [gone] = list.splice(Number(el.dataset.delTemplate), 1);
@@ -1784,6 +2255,10 @@ document.addEventListener('click', (e) => {
   }
   if ((el = t.closest('[data-seg]'))) {
     updateSetting(el.dataset.seg, el.dataset.val);
+    if (el.dataset.seg === 'libSort') {
+      $$('[data-seg="libSort"]').forEach((b) => b.classList.toggle('on', b === el));
+      return drawLibList();
+    }
     if (route().name === 'settings') renderSettingsPage();
     return renderSettings();
   }
@@ -1807,7 +2282,18 @@ function goBackOneLayer() {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') return goBackOneLayer();
   if (e.key === 'Enter' && e.target.matches?.('[role="button"][data-act]')) return actions[e.target.dataset.act]?.();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    location.hash = '#/search';
+    return setTimeout(() => $('#search-input')?.focus(), 50);
+  }
   if (e.target.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (key === 'n') return S.player.next();
+  if (key === 'b') return S.player.prev();
+  if (key === 'k') return S.player.toggle();
+  if (key === 'm') return actions.mute?.();
+  if (e.key === '?') return actions.shortcuts();
   const onSlider = e.target.closest('[role="slider"]');
   if (e.code === 'Space' && !e.target.closest('button, a, [role="slider"], [role="button"]')) {
     e.preventDefault();
@@ -2011,6 +2497,9 @@ async function boot() {
   fx.start();
   initLens({ refraction: S.settings.refraction, supported: supportsRefraction() });
   wireNative();
+  applyPhoto();
+  // open on the page you picked (Customize → More)
+  if (!location.hash && S.settings.startPage && S.settings.startPage !== 'home') history.replaceState(null, '', `#/${S.settings.startPage}`);
   if (isNative && S.settings.eqEnabled && S.settings.eqLevels?.length) eqSet({ levels: S.settings.eqLevels, enabled: true });
   let error;
   try {

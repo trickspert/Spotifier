@@ -13,6 +13,7 @@
   </head>
   <body>
     <div id="bg" aria-hidden="true"></div>
+    <div id="photo-bg" aria-hidden="true"></div>
 
     <!-- Pages: home, library, liked, search, playlist/album -->
     <main id="view" class="view" tabindex="-1"></main>
@@ -54,7 +55,7 @@
           <a href="#/library" data-tab="library"><span data-icon="grid"></span><b>Library</b></a>
           <a href="#/liked" data-tab="liked"><span data-icon="heartOutline"></span><b>Liked</b></a>
           <a href="#/settings" data-tab="settings"><span data-icon="user"></span><b>You</b></a>
-          <div class="side-section pc"><span class="side-head">Playlists</span><div id="side-list"></div></div>
+          <div class="side-section pc"><span class="side-head">Playlists</span><input id="side-filter" class="side-filter" type="search" placeholder="Find a playlist" autocomplete="off" aria-label="Find a playlist" /><div id="side-list"></div></div>
         </nav>
         <a href="#/search" class="circle lg search-bubble" data-tab="search" aria-label="Search"><span data-icon="search"></span><b class="side-label">Search</b></a>
       </div>

@@ -58,6 +58,20 @@ export const DEFAULTS = {
   font: 'default', // 'default' | 'rounded' | 'serif' | 'mono'
   rowArt: true, // album art in song lists
   customCss: '', // your own CSS, applied on top of everything
+  // ---- more (Customize → More) ----
+  bgPhoto: false, // your own background photo (stored on the device)
+  photoBlur: 0,
+  photoDim: 0.25,
+  startPage: 'home',
+  homeWrapped: true,
+  homeMix: true,
+  homeJump: true,
+  homePlaylists: true,
+  liquidDrag: true, // drag the glass pill across the tabs
+  tabLabels: true,
+  showDurations: true,
+  libSort: 'recent',
+  libView: 'list',
 };
 
 /** Settings that make up "the look": what a template saves and applies. */
@@ -65,6 +79,7 @@ export const LOOK_KEYS = [
   'preset', 'mode', 'c1', 'c2', 'c3', 'bgA', 'bgB', 'reactive', 'backdrop', 'cover', 'blur', 'refraction', 'glass', 'radius',
   'tilt', 'bubbles', 'bubbleCount', 'motion', 'light', 'lightStrength', 'titleStyle', 'lyricsStyle', 'lyricAlign', 'immersiveStyle',
   'highlight', 'lyricColors', 'lyricSize', 'songCols', 'density', 'cardSize', 'font', 'rowArt', 'customCss',
+  'photoBlur', 'photoDim', 'startPage', 'homeWrapped', 'homeMix', 'homeJump', 'homePlaylists', 'liquidDrag', 'tabLabels', 'showDurations',
 ];
 export const pickLook = (s) => Object.fromEntries(LOOK_KEYS.filter((k) => k in s).map((k) => [k, s[k]]));
 
@@ -205,6 +220,10 @@ export function applyTheme(s, palette) {
   root.dataset.cards = s.cardSize || 'm';
   root.dataset.font = s.font || 'default';
   root.toggleAttribute('data-no-row-art', s.rowArt === false);
+  root.toggleAttribute('data-no-tab-labels', s.tabLabels === false);
+  root.toggleAttribute('data-no-durations', s.showDurations === false);
+  set('--photo-blur', `${s.photoBlur || 0}px`);
+  set('--photo-dim', s.photoDim ?? 0.25);
   let css = document.getElementById('user-css');
   if (!css) {
     css = document.createElement('style');

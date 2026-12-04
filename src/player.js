@@ -9,7 +9,7 @@ import { demoTracks } from './demo.js';
 import { clamp, sleep } from './util.js';
 import { isNative, openSpotifyApp } from './native.js';
 
-class BasePlayer extends EventTarget {
+export class BasePlayer extends EventTarget {
   constructor() {
     super();
     this.state = { track: null, position: 0, duration: 0, paused: true, shuffle: false, repeat: 'off', volume: 0.7, device: '' };

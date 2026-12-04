@@ -54,7 +54,7 @@ export class Mixer {
     if (!p) return;
     const s = p.state;
     const id = s.track?.id;
-    const local = p.sdkActive || p.mode === 'demo';
+    const local = p.sdkActive || p.mode === 'demo' || p.mode === 'local';
     const stepEvery = local ? 50 : 420; // API volume calls are slower
     if (this.phase === 'idle') {
       if (!st.mixMode || s.paused || !id || id === this.doneFor || s.repeat === 'track' || s.duration < 45000) return;
